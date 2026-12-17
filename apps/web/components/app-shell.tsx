@@ -47,9 +47,11 @@ function isActive(pathname: string, href: string): boolean {
 }
 
 function initialsOf(fullName: string): string {
-  const letters = fullName
+  const parts = fullName
     .split(/\s+/)
     .filter(Boolean)
+    .filter((part) => !/^dr\.?$/i.test(part));
+  const letters = parts
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
