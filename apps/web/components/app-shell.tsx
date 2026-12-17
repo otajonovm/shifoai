@@ -2,17 +2,77 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
-import { Button } from "@shifoai/ui";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Bell,
+  CalendarDays,
+  Home,
+  MessageCircle,
+  MoreHorizontal,
+  Settings,
+  Undo2,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuth } from "../lib/auth-context";
+import { BrandLogo, BrandMark } from "./brand-logo";
 
-const NAV = [
-  { href: "/", label: "Bugun" },
-  { href: "/calendar", label: "Kalendar" },
-  { href: "/patients", label: "Bemorlar" },
-  { href: "/chats", label: "Suhbatlar" },
-  { href: "/settings", label: "Sozlamalar" },
-] as const;
+interface NavEntry {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+const SIDEBAR_NAV: NavEntry[] = [
+  { href: "/", label: "Bosh sahifa", icon: Home },
+  { href: "/calendar", label: "Kalendar", icon: CalendarDays },
+  { href: "/patients", label: "Bemorlar", icon: Users },
+  { href: "/chats", label: "Chatlar", icon: MessageCircle },
+  { href: "/settings", label: "Sozlamalar", icon: Settings },
+];
+
+const BOTTOM_NAV: NavEntry[] = [
+  { href: "/", label: "Bosh sahifa", icon: Home },
+  { href: "/calendar", label: "Kalendar", icon: CalendarDays },
+  { href: "/chats", label: "Chatlar", icon: MessageCircle },
+  { href: "/return", label: "Return", icon: Undo2 },
+  { href: "/settings", label: "Ko'proq", icon: MoreHorizontal },
+];
+
+function isActive(pathname: string, href: string): boolean {
+  if (href === "/") {
+    return pathname === "/";
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function initialsOf(fullName: string): string {
+  const letters = fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+  return letters || "AK";
+}
+
+function LangSwitch() {
+  const [lang, setLang] = useState<"uz" | "ru">("uz");
+  return (
+    <div className="shifo-lang" role="group" aria-label="Til">
+      {(["uz", "ru"] as const).map((code) => (
+        <button
+          key={code}
+          type="button"
+          aria-pressed={lang === code}
+          onClick={() => setLang(code)}
+        >
+          {code.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function AppShell({
   title,
@@ -23,7 +83,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, logout } = useAuth();
+  const { user, loading } = useAuth();
 
   useEffect(() => {
     if (!loading && !user) {
@@ -42,57 +102,52 @@ export function AppShell({
   return (
     <div className="shifo-app">
       <aside className="shifo-sidebar">
-        <div className="shifo-brand">
-          <span className="shifo-mark" aria-hidden="true" />
-          <p className="shifo-wordmark">ShifoAI</p>
-        </div>
+        <BrandLogo markSize={32} />
         <nav className="shifo-nav" aria-label="Asosiy menyu">
-          {NAV.map((item) => (
+          {SIDEBAR_NAV.map(({ href, label, icon: Icon }) => (
             <Link
-              key={item.href}
-              href={item.href}
-              aria-current={pathname === item.href ? "page" : undefined}
+              key={href}
+              href={href}
+              className="shifo-nav-item"
+              aria-current={isActive(pathname, href) ? "page" : undefined}
             >
-              {item.label}
+              <Icon size={24} strokeWidth={1.75} aria-hidden="true" />
+              {label}
             </Link>
           ))}
         </nav>
-        <div className="shifo-sidebar-footer">
-          <div>
-            <strong>{user.fullName}</strong>
-            <p style={{ margin: "4px 0 0", color: "var(--shifo-muted)", fontSize: "0.9rem" }}>
-              {user.email ?? user.phoneE164 ?? "Shifokor"}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={async () => {
-              await logout();
-              router.replace("/login");
-            }}
-          >
-            Chiqish
-          </Button>
-        </div>
       </aside>
       <div className="shifo-main-column">
         <header className="shifo-topbar">
-          <h1>{title}</h1>
-          <span style={{ color: "var(--shifo-muted)" }}>Shifokor paneli</span>
+          <div className="shifo-topbar-title">
+            <span className="shifo-topbar-mobile-logo">
+              <BrandMark size={32} />
+            </span>
+            <h1>{title}</h1>
+          </div>
+          <div className="shifo-topbar-actions">
+            <LangSwitch />
+            <button type="button" className="shifo-icon-button" aria-label="Bildirishnomalar">
+              <Bell size={24} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <span className="shifo-avatar" aria-label={user.fullName}>
+              {initialsOf(user.fullName)}
+            </span>
+          </div>
         </header>
         <main id="content" className="shifo-content">
           {children}
         </main>
       </div>
       <nav className="shifo-bottom-nav" aria-label="Mobil menyu">
-        {NAV.map((item) => (
+        {BOTTOM_NAV.map(({ href, label, icon: Icon }) => (
           <Link
-            key={item.href}
-            href={item.href}
-            aria-current={pathname === item.href ? "page" : undefined}
+            key={href}
+            href={href}
+            aria-current={isActive(pathname, href) ? "page" : undefined}
           >
-            {item.label}
+            <Icon size={24} strokeWidth={1.75} aria-hidden="true" />
+            {label}
           </Link>
         ))}
       </nav>

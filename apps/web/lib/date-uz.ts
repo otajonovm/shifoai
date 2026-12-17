@@ -23,8 +23,14 @@ const MONTHS_UZ = [
   "dekabr",
 ] as const;
 
-/** Formats a date in Uzbek Latin for Asia/Tashkent, 24h calendar day. */
-export function formatTashkentDate(date = new Date()): string {
+interface TashkentParts {
+  weekday: string;
+  day: string;
+  month: string;
+  year: string;
+}
+
+function tashkentParts(date: Date): TashkentParts {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Tashkent",
     weekday: "short",
@@ -37,7 +43,6 @@ export function formatTashkentDate(date = new Date()): string {
     parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]),
   ) as Record<string, string>;
 
-  const weekdayEn = map.weekday ?? "Mon";
   const weekdayIndex: Record<string, number> = {
     Sun: 0,
     Mon: 1,
@@ -47,7 +52,19 @@ export function formatTashkentDate(date = new Date()): string {
     Fri: 5,
     Sat: 6,
   };
-  const weekday = WEEKDAYS_UZ[weekdayIndex[weekdayEn] ?? 1];
+  const weekday = WEEKDAYS_UZ[weekdayIndex[map.weekday ?? "Mon"] ?? 1];
   const month = MONTHS_UZ[Number(map.month) - 1] ?? "yanvar";
-  return `${weekday}, ${map.day}-${month} ${map.year} · Toshkent vaqti`;
+  return { weekday, day: map.day ?? "1", month, year: map.year ?? "" };
+}
+
+/** Formats a date in Uzbek Latin for Asia/Tashkent, 24h calendar day. */
+export function formatTashkentDate(date = new Date()): string {
+  const { weekday, day, month, year } = tashkentParts(date);
+  return `${weekday}, ${day}-${month} ${year} · Toshkent vaqti`;
+}
+
+/** Short variant for page headers: "Payshanba, 17-dekabr". */
+export function formatTashkentDateShort(date = new Date()): string {
+  const { weekday, day, month } = tashkentParts(date);
+  return `${weekday}, ${day}-${month}`;
 }
