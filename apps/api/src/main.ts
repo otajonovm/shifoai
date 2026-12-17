@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { RequestMethod } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module.js";
 
@@ -17,8 +18,28 @@ function apiPort(): number {
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const origin = process.env["WEB_ORIGIN"];
+  const allowedOrigins = new Set(
+    [origin, "http://localhost:3000", "http://127.0.0.1:3000"].filter(
+      (value): value is string => Boolean(value && value.length > 0),
+    ),
+  );
+  app.setGlobalPrefix("api/v1", {
+    exclude: [
+      { path: "health", method: RequestMethod.GET },
+      { path: "webhooks/:channel", method: RequestMethod.POST },
+    ],
+  });
   app.enableCors({
-    origin: origin && origin.length > 0 ? origin : "http://localhost:3000",
+    origin: (
+      requestOrigin: string | undefined,
+      callback: (error: Error | null, allow?: boolean) => void,
+    ) => {
+      if (!requestOrigin || allowedOrigins.has(requestOrigin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
     credentials: true,
   });
   app.enableShutdownHooks();

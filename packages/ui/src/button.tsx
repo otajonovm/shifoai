@@ -1,12 +1,37 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-type Variant = "primary" | "ghost";
+type Variant = "primary" | "secondary" | "ghost" | "danger";
 
-export function ButtonLink(props: { href: string; variant?: Variant; children: ReactNode }) {
-  const variant = props.variant ?? "primary";
+export function Button({
+  variant = "primary",
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return (
-    <a className={`shifo-button shifo-button-${variant}`} href={props.href}>
-      {props.children}
+    <button
+      className={["shifo-button", `shifo-button-${variant}`, className].filter(Boolean).join(" ")}
+      {...props}
+    />
+  );
+}
+
+export function ButtonLink({
+  href,
+  children,
+  variant = "primary",
+  className,
+}: {
+  href: string;
+  children: ReactNode;
+  variant?: Variant;
+  className?: string;
+}) {
+  return (
+    <a
+      href={href}
+      className={["shifo-button", `shifo-button-${variant}`, className].filter(Boolean).join(" ")}
+    >
+      {children}
     </a>
   );
 }

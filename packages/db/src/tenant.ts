@@ -10,7 +10,7 @@ export async function withClinic<T>(
 ): Promise<T> {
   const scopedClinicId = assertClinicId(clinicId);
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.clinic_id', ${scopedClinicId}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.current_clinic_id', ${scopedClinicId}, true)`;
     return run(tx);
   });
 }

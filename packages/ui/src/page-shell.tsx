@@ -16,27 +16,29 @@ export function PageShell(props: {
     <div
       className={`shifo-shell shifo-shell-${variant}`}
       data-api-configured={props.apiConfigured ? "true" : "false"}
+      style={{ minHeight: "100vh" }}
     >
       <header className="shifo-topbar">
-        <div className="shifo-brand-lockup">
+        <div className="shifo-brand">
           <span className="shifo-mark" aria-hidden="true" />
           <div>
-            <p className="shifo-eyebrow">{props.eyebrow}</p>
+            <p style={{ margin: 0, color: "var(--shifo-muted)", fontSize: "0.78rem", fontWeight: 700 }}>
+              {props.eyebrow}
+            </p>
             <p className="shifo-wordmark">{props.product}</p>
           </div>
         </div>
         {props.actions}
       </header>
-      <main id="content" className="shifo-main">
-        <h1>{props.title}</h1>
-        {props.lede ? <p className="shifo-lede">{props.lede}</p> : null}
+      <main id="content" className="shifo-content">
+        <h1 style={{ marginTop: 0, color: "var(--shifo-primary)" }}>{props.title}</h1>
+        {props.lede ? <p style={{ color: "var(--shifo-muted)" }}>{props.lede}</p> : null}
         {props.notice ? (
-          <p className="shifo-notice" role="note">
+          <div className="shifo-alert shifo-alert-success" role="note">
             {props.notice}
-          </p>
+          </div>
         ) : null}
         {props.children}
-        <p className="shifo-footnote">ShifoAI · O'zbekiston klinikalari uchun</p>
       </main>
     </div>
   );

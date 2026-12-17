@@ -43,9 +43,11 @@ pnpm lint
 pnpm test
 pnpm depcheck
 pnpm db:validate
+pnpm db:push
+pnpm db:seed
 ```
 
-`pnpm db:validate` runs `prisma validate`. `pnpm depcheck` runs dependency-cruiser.
+`pnpm db:validate` runs `prisma validate`. `pnpm db:push` syncs the Prisma schema. `pnpm db:seed` loads the Nur Dental demo cabinet (`doctor@shifoai.uz` / `Demo1234!`, local only). `pnpm depcheck` runs dependency-cruiser.
 
 ## Local data stores
 
@@ -57,9 +59,12 @@ PostgreSQL is on `127.0.0.1:5432` and Redis is on `127.0.0.1:6379`. Copy `.env.e
 
 The API listens on port 4000. The web app listens on port 3000.
 
-- Doctor dashboard: `/`
+- Login: `/login`
+- Doctor App Shell: `/` (Bugun), `/calendar`, `/patients`, `/chats`, `/settings`
 - Telegram Mini App: `/tg`
 - Super Admin shell: `/admin` (`noindex, nofollow`)
+
+Phase 1 API routes live under `/api/v1/auth/*` and `/api/v1/clinic/*` (settings, services, working hours). The web app proxies `/api/*` to the Nest API.
 
 ## Auth model
 

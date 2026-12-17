@@ -19,9 +19,11 @@ describe("AES-256-GCM envelopes", () => {
   it("rejects a tampered envelope, the wrong key, and a short key", () => {
     const key = randomBytes(32);
     const envelope = encryptString(secret, key);
+    const tagBytes = Buffer.from(envelope.tag, "base64url");
+    tagBytes[0] = tagBytes[0]! ^ 0xff;
     const tampered = {
       ...envelope,
-      ciphertext: `${envelope.ciphertext.slice(0, -1)}${envelope.ciphertext.endsWith("a") ? "b" : "a"}`,
+      tag: tagBytes.toString("base64url"),
     };
     expect(() => decryptString(tampered, key)).toThrow("Unable to decrypt");
     const otherKey = randomBytes(32);

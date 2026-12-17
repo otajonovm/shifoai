@@ -58,16 +58,24 @@ enum AppointmentStatus {
 }
 
 model Clinic {
-  id              String   @id @default(cuid())
-  name            String
-  aiEnabled       Boolean  @default(true) @map("ai_enabled")
-  dailyAiLimitUzs Int?     @map("daily_ai_limit_uzs")
-  featureFlags    Json     @default("{}") @map("feature_flags")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  id                String   @id @default(cuid())
+  name              String
+  doctorName        String   @map("doctor_name")
+  phoneE164         String?  @map("phone_e164")
+  address           String?
+  /// Buffer minutes between appointment slots.
+  slotBufferMinutes Int      @default(5) @map("slot_buffer_minutes")
+  timezone          String   @default("Asia/Tashkent")
+  aiEnabled         Boolean  @default(true) @map("ai_enabled")
+  dailyAiLimitUzs   Int?     @map("daily_ai_limit_uzs")
+  featureFlags      Json     @default("{}") @map("feature_flags")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   branches           Branch[]
   users              User[]
+  services           Service[]
+  workingHours       WorkingHours[]
   patients           Patient[]
   appointments       Appointment[]
   channelAccounts    ChannelAccount[]
@@ -83,6 +91,45 @@ model Clinic {
   telegramLinkTokens TelegramLinkToken[]
 
   @@map("clinics")
+}
+
+/// Clinic service catalog. Prices are whole UZS amounts.
+model Service {
+  id              String   @id @default(cuid())
+  clinicId        String   @map("clinic_id")
+  clinic          Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  name            String
+  durationMinutes Int      @map("duration_minutes")
+  priceUzs        Int      @map("price_uzs")
+  isActive        Boolean  @default(true) @map("is_active")
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@index([clinicId, sortOrder])
+  @@map("services")
+}
+
+/// One row per weekday (1 = Monday … 7 = Sunday). Breaks are JSON time ranges.
+model WorkingHours {
+  id        String   @id @default(cuid())
+  clinicId  String   @map("clinic_id")
+  clinic    Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  /// ISO weekday: 1 Monday through 7 Sunday.
+  weekday   Int
+  isOpen    Boolean  @default(true) @map("is_open")
+  /// Local wall-clock start, HH:mm.
+  startTime String?  @map("start_time")
+  /// Local wall-clock end, HH:mm.
+  endTime   String?  @map("end_time")
+  /// Array of { start: "HH:mm", end: "HH:mm" }.
+  breaks    Json     @default("[]")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([clinicId, weekday])
+  @@index([clinicId])
+  @@map("working_hours")
 }
 
 model Branch {

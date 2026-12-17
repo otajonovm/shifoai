@@ -1,23 +1,28 @@
-import { PageShell } from "@shifoai/ui";
-import { InfoCard } from "../../components/info-card";
-import { miniAppCopy } from "../../lib/copy";
-import { loadDashboardShell } from "../../lib/dashboard";
+import { Card, PageShell } from "@shifoai/ui";
 
 export default function MiniAppPage() {
-  const shell = loadDashboardShell("miniapp");
   return (
     <PageShell
-      product={shell.product}
-      eyebrow={miniAppCopy.eyebrow}
-      title={miniAppCopy.title}
-      lede={miniAppCopy.lede}
-      apiConfigured={shell.apiConfigured}
+      product="ShifoAI"
+      eyebrow="Telegram mini-ilova"
+      title="Shifokor ilovasi"
+      lede="Kabinetning Telegramdagi ko'rinishi. Hisobni ulash, bemorlar va qabullar shu yerda ochiladi."
+      apiConfigured
       variant="miniapp"
     >
-      <section className="shifo-grid" aria-label={miniAppCopy.sectionsLabel}>
-        {miniAppCopy.cards.map((card) => (
-          <InfoCard key={card.id} id={card.id} title={card.title} body={card.body} />
-        ))}
+      <section className="shifo-grid" aria-label="Keyingi qadamlar">
+        <Card>
+          <h2>Hisobni ulash</h2>
+          <p>Veb-kabinetdan olingan bir martalik kod orqali Telegram hisobi ulanadi.</p>
+        </Card>
+        <Card>
+          <h2>Bemorlar</h2>
+          <p>Ulangan hisobdagi bemorlar ro'yxati shu yerda turadi.</p>
+        </Card>
+        <Card>
+          <h2>Qabullar</h2>
+          <p>Kun tartibi mini-ilovada ochiladi.</p>
+        </Card>
       </section>
     </PageShell>
   );

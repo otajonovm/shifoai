@@ -1,4 +1,29 @@
-import { healthResponseSchema, type HealthResponse } from "@shifoai/schemas";
+import {
+  authLoginRequestSchema,
+  authLogoutResponseSchema,
+  authMeResponseSchema,
+  authSessionSchema,
+  clinicSettingsSchema,
+  clinicSettingsUpdateSchema,
+  healthResponseSchema,
+  serviceCreateSchema,
+  serviceSchema,
+  serviceUpdateSchema,
+  workingHoursListSchema,
+  workingHoursUpdateSchema,
+  type AuthLoginRequest,
+  type AuthLogoutResponse,
+  type AuthMeResponse,
+  type AuthSession,
+  type ClinicSettings,
+  type ClinicSettingsUpdate,
+  type HealthResponse,
+  type Service,
+  type ServiceCreate,
+  type ServiceUpdate,
+  type WorkingHoursList,
+  type WorkingHoursUpdate,
+} from "@shifoai/schemas";
 
 export interface FetchResponseLike {
   ok: boolean;
@@ -7,7 +32,17 @@ export interface FetchResponseLike {
 }
 
 export interface FetchLike {
-  (input: string): Promise<FetchResponseLike>;
+  (input: string, init?: RequestInit): Promise<FetchResponseLike>;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message = `Request failed with status ${status}`,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
 }
 
 export class ApiClient {
@@ -16,15 +51,104 @@ export class ApiClient {
   constructor(
     baseUrl: string,
     private readonly fetchFn: FetchLike = globalThis.fetch as FetchLike,
+    private readonly accessToken?: string | null,
   ) {
-    this.baseUrl = new URL(baseUrl).toString().replace(/\/$/, "");
+    this.baseUrl =
+      baseUrl === "" ? "" : new URL(baseUrl).toString().replace(/\/$/, "");
+  }
+
+  withAccessToken(accessToken: string | null): ApiClient {
+    return new ApiClient(this.baseUrl, this.fetchFn, accessToken);
   }
 
   async getHealth(): Promise<HealthResponse> {
-    const response = await this.fetchFn(`${this.baseUrl}/health`);
-    if (!response.ok) {
-      throw new Error(`Request failed with status ${response.status}`);
+    return this.request("GET", "/health", healthResponseSchema);
+  }
+
+  async login(body: AuthLoginRequest): Promise<AuthSession> {
+    const payload = authLoginRequestSchema.parse(body);
+    return this.request("POST", "/api/v1/auth/login", authSessionSchema, payload);
+  }
+
+  async refresh(): Promise<AuthSession> {
+    return this.request("POST", "/api/v1/auth/refresh", authSessionSchema);
+  }
+
+  async logout(): Promise<AuthLogoutResponse> {
+    return this.request("POST", "/api/v1/auth/logout", authLogoutResponseSchema);
+  }
+
+  async me(): Promise<AuthMeResponse> {
+    return this.request("GET", "/api/v1/auth/me", authMeResponseSchema);
+  }
+
+  async getClinicSettings(): Promise<ClinicSettings> {
+    return this.request("GET", "/api/v1/clinic/settings", clinicSettingsSchema);
+  }
+
+  async updateClinicSettings(body: ClinicSettingsUpdate): Promise<ClinicSettings> {
+    const payload = clinicSettingsUpdateSchema.parse(body);
+    return this.request("PATCH", "/api/v1/clinic/settings", clinicSettingsSchema, payload);
+  }
+
+  async listServices(): Promise<Service[]> {
+    const data = await this.requestRaw("GET", "/api/v1/clinic/services");
+    return serviceSchema.array().parse(data);
+  }
+
+  async createService(body: ServiceCreate): Promise<Service> {
+    const payload = serviceCreateSchema.parse(body);
+    return this.request("POST", "/api/v1/clinic/services", serviceSchema, payload);
+  }
+
+  async updateService(id: string, body: ServiceUpdate): Promise<Service> {
+    const payload = serviceUpdateSchema.parse(body);
+    return this.request("PATCH", `/api/v1/clinic/services/${encodeURIComponent(id)}`, serviceSchema, payload);
+  }
+
+  async deleteService(id: string): Promise<{ ok: true }> {
+    const data = await this.requestRaw("DELETE", `/api/v1/clinic/services/${encodeURIComponent(id)}`);
+    return data as { ok: true };
+  }
+
+  async getWorkingHours(): Promise<WorkingHoursList> {
+    return this.request("GET", "/api/v1/clinic/working-hours", workingHoursListSchema);
+  }
+
+  async updateWorkingHours(body: WorkingHoursUpdate): Promise<WorkingHoursList> {
+    const payload = workingHoursUpdateSchema.parse(body);
+    return this.request("PUT", "/api/v1/clinic/working-hours", workingHoursListSchema, payload);
+  }
+
+  private async request<T>(
+    method: string,
+    path: string,
+    schema: { parse(data: unknown): T },
+    body?: unknown,
+  ): Promise<T> {
+    const data = await this.requestRaw(method, path, body);
+    return schema.parse(data);
+  }
+
+  private async requestRaw(method: string, path: string, body?: unknown): Promise<unknown> {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
     }
-    return healthResponseSchema.parse(await response.json());
+    if (this.accessToken) {
+      headers.Authorization = `Bearer ${this.accessToken}`;
+    }
+    const response = await this.fetchFn(`${this.baseUrl}${path}`, {
+      method,
+      headers,
+      credentials: "include",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new ApiError(response.status);
+    }
+    return response.json();
   }
 }

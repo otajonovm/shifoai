@@ -1,24 +1,29 @@
-import { PageShell } from "@shifoai/ui";
-import { InfoCard } from "../../components/info-card";
-import { adminCopy } from "../../lib/copy";
-import { loadDashboardShell } from "../../lib/dashboard";
+import { Card, PageShell } from "@shifoai/ui";
 
 export default function AdminPage() {
-  const shell = loadDashboardShell("admin");
   return (
     <PageShell
-      product={shell.product}
-      eyebrow={adminCopy.eyebrow}
-      title={adminCopy.title}
-      lede={adminCopy.lede}
-      notice={adminCopy.notice}
-      apiConfigured={shell.apiConfigured}
+      product="ShifoAI"
+      eyebrow="Super admin"
+      title="Platforma boshqaruvi"
+      lede="Klinikalar, AI chegarasi va yordam amallari."
+      notice="Super admin bemorlarning shaxsiy ma'lumotlari, suhbatlari va qabul yozuvlarini ko'rmaydi."
+      apiConfigured
       variant="admin"
     >
-      <section className="shifo-grid" aria-label={adminCopy.sectionsLabel}>
-        {adminCopy.cards.map((card) => (
-          <InfoCard key={card.id} id={card.id} title={card.title} body={card.body} />
-        ))}
+      <section className="shifo-grid" aria-label="Boshqaruv bo'limlari">
+        <Card>
+          <h2>Klinikalar</h2>
+          <p>Hozircha klinika yo'q. Bu ro'yxatda bemor ma'lumoti bo'lmaydi.</p>
+        </Card>
+        <Card>
+          <h2>AI chegarasi</h2>
+          <p>Har bir klinika uchun AI yoqish yoki o'chirish va kunlik limit shu yerda turadi.</p>
+        </Card>
+        <Card>
+          <h2>Yordam jurnali</h2>
+          <p>Yordam amallari audit jurnaliga support sifatida yoziladi.</p>
+        </Card>
       </section>
     </PageShell>
   );

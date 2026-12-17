@@ -13,7 +13,7 @@ These rules are non-negotiable. Read them before changing auth, data, or module 
 ## Tenancy
 
 - `User.clinicId` is required. Clinic users only. Platform operators are `PlatformAdmin` rows and never share the `users` table.
-- Tenant queries run inside `withClinic()`, which sets `set_config('app.clinic_id', clinicId, true)` for the transaction. Row Level Security policies must read that setting.
+- Tenant queries run inside `withClinic()`, which sets `set_config('app.current_clinic_id', clinicId, true)` for the transaction. Row Level Security policies must read that setting. `TenantGuard` and `@CurrentTenant()` establish the same clinic scope for HTTP handlers.
 - Do not bypass RLS with a table owner or `BYPASSRLS` role in application code.
 
 ## Auth

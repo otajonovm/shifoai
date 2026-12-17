@@ -30,6 +30,20 @@ export type {
   TenantJwtPayload,
 } from "./auth.js";
 export {
+  authLoginRequestSchema,
+  authLogoutResponseSchema,
+  authMeResponseSchema,
+  authSessionSchema,
+  authUserSchema,
+} from "./auth-api.js";
+export type {
+  AuthLoginRequest,
+  AuthLogoutResponse,
+  AuthMeResponse,
+  AuthSession,
+  AuthUser,
+} from "./auth-api.js";
+export {
   appointmentSchema,
   appointmentStatusSchema,
   auditActorTypeSchema,
@@ -47,5 +61,27 @@ export type {
   PatientRecord,
   WebhookAck,
 } from "./clinical.js";
+export {
+  breakRangeSchema,
+  clinicSettingsSchema,
+  clinicSettingsUpdateSchema,
+  serviceCreateSchema,
+  serviceSchema,
+  serviceUpdateSchema,
+  workingHoursDaySchema,
+  workingHoursListSchema,
+  workingHoursUpdateSchema,
+} from "./clinic.js";
+export type {
+  BreakRange,
+  ClinicSettings,
+  ClinicSettingsUpdate,
+  Service,
+  ServiceCreate,
+  ServiceUpdate,
+  WorkingHoursDay,
+  WorkingHoursList,
+  WorkingHoursUpdate,
+} from "./clinic.js";
 export { appSurfaceSchema, dashboardShellSchema } from "./surface.js";
 export type { AppSurface, DashboardShell } from "./surface.js";

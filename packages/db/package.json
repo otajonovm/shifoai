@@ -14,12 +14,15 @@
   "scripts": {
     "generate": "prisma generate",
     "validate": "prisma validate",
+    "push": "prisma db push",
+    "seed": "tsx --env-file=../../.env src/seed.ts",
     "build": "prisma generate && prisma validate && tsc -p tsconfig.build.json",
     "typecheck": "prisma generate && tsc --noEmit",
     "lint": "eslint .",
     "test": "prisma generate && vitest run"
   },
   "dependencies": {
+    "@node-rs/argon2": "2.0.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "pg": "8.23.1"
@@ -31,6 +34,7 @@
     "dotenv": "18.0.10",
     "eslint": "10.17.0",
     "prisma": "7.10.1",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
     "vite": "8.4.4",

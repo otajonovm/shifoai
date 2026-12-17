@@ -13,17 +13,28 @@
     "typecheck": "turbo typecheck",
     "test": "turbo test",
     "depcheck": "pnpm --filter @shifoai/db generate && depcruise --config .dependency-cruiser.cjs apps packages",
-    "db:validate": "pnpm --filter @shifoai/db validate"
+    "db:validate": "pnpm --filter @shifoai/db validate",
+    "db:push": "pnpm --filter @shifoai/db push",
+    "db:seed": "pnpm --filter @shifoai/db seed"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.1",
+    "dotenv": "18.0.10",
     "turbo": "2.11.17",
     "typescript": "6.0.3"
   },
   "pnpm": {
     "peerDependencyRules": {
-      "ignoreMissing": ["class-validator", "class-transformer"]
+      "ignoreMissing": [
+        "class-validator",
+        "class-transformer"
+      ]
     },
-    "onlyBuiltDependencies": ["@prisma/engines", "esbuild", "prisma"]
+    "onlyBuiltDependencies": [
+      "@node-rs/argon2",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
   }
 }

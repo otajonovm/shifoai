@@ -47,12 +47,23 @@ it("indexes patient phones without a unique constraint", () => {
   expect(patient).toMatch(/mergedAt\s+DateTime\?/);
 });
 
-it("stores clinic AI controls and append-only audit rows", () => {
+it("stores clinic AI controls, settings fields, and append-only audit rows", () => {
   const clinic = modelBlock(schema, "Clinic");
+  const service = modelBlock(schema, "Service");
+  const hours = modelBlock(schema, "WorkingHours");
   const audit = modelBlock(schema, "AuditLog");
+  expect(clinic).toMatch(/doctorName\s+String/);
+  expect(clinic).toMatch(/slotBufferMinutes\s+Int/);
+  expect(clinic).toMatch(/timezone\s+String\s+@default\("Asia\/Tashkent"\)/);
   expect(clinic).toMatch(/aiEnabled\s+Boolean\s+@default\(true\)/);
   expect(clinic).toMatch(/dailyAiLimitUzs\s+Int\?/);
   expect(clinic).toMatch(/featureFlags\s+Json/);
+  expect(service).toMatch(/durationMinutes\s+Int/);
+  expect(service).toMatch(/priceUzs\s+Int/);
+  expect(schema).toContain('@@map("services")');
+  expect(hours).toMatch(/weekday\s+Int/);
+  expect(hours).toMatch(/breaks\s+Json/);
+  expect(schema).toContain('@@map("working_hours")');
   expect(audit).toMatch(/actorType\s+AuditActorType/);
   expect(audit).not.toMatch(/updatedAt/);
   expect(schema).toMatch(/enum AuditActorType \{[^}]*doctor[^}]*ai[^}]*system[^}]*support/);
@@ -61,7 +72,7 @@ it("stores clinic AI controls and append-only audit rows", () => {
 it("documents RLS and the shifo_admin role", () => {
   const rls = readPackageFile("prisma/sql/tenant_rls.sql");
   const adminSql = readPackageFile("prisma/sql/admin_role.sql");
-  expect(rls).toContain("set_config('app.clinic_id'");
+  expect(rls).toContain("set_config('app.current_clinic_id'");
   expect(adminSql).toContain("NOBYPASSRLS");
   expect(adminSql).toContain("SECURITY DEFINER");
   for (const table of [
