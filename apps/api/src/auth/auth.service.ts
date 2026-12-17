@@ -163,6 +163,7 @@ export class AuthService {
 
     const decision = decideRefresh(
       {
+        familyId: existing.family_id,
         expiresAt: existing.expires_at,
         revokedAt: existing.revoked_at,
         replacedById: existing.replaced_by_id,
