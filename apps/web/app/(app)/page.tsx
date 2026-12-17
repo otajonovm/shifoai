@@ -215,13 +215,34 @@ export default function TodayPage() {
           <Card aria-labelledby="waiting-for-you">
             <div className="shifo-card-head">
               <h2 id="waiting-for-you">Sizni kutmoqda</h2>
+              <Link href="/chats" className="shifo-button shifo-button-secondary shifo-button-sm">
+                Chatlar
+              </Link>
             </div>
-            <div className="shifo-empty-state">
-              <span className="shifo-empty-state-icon" aria-hidden="true">
-                <MessageCircle size={24} strokeWidth={1.75} />
-              </span>
-              <p>Hozircha sizga uzatilgan chat yo&apos;q.</p>
-            </div>
+            {(dashboard?.handedOffConversations?.length ?? 0) === 0 ? (
+              <div className="shifo-empty-state">
+                <span className="shifo-empty-state-icon" aria-hidden="true">
+                  <MessageCircle size={24} strokeWidth={1.75} />
+                </span>
+                <p>Hozircha sizga uzatilgan chat yo&apos;q.</p>
+              </div>
+            ) : (
+              <ul className="shifo-handoff-list">
+                {dashboard!.handedOffConversations.map((chat) => (
+                  <li key={chat.id}>
+                    <Link href={`/chats?c=${encodeURIComponent(chat.id)}`} className="shifo-handoff-row">
+                      <div className="shifo-handoff-row-top">
+                        <strong>{chat.patientName ?? "Noma'lum"}</strong>
+                        {chat.emergencyFlagged ? (
+                          <span className="shifo-badge shifo-badge-danger">103</span>
+                        ) : null}
+                      </div>
+                      <p>{chat.preview ?? chat.handoffReason ?? "Javob kutmoqda"}</p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
             <Link
               href="/chats"
               className="shifo-button shifo-button-primary shifo-button-block"

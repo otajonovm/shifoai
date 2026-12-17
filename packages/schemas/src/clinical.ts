@@ -46,18 +46,41 @@ export type {
   RescheduleAppointment,
   SlotConflictError,
   TodayDashboardResponse,
+  TodayHandoffChat,
   UpdateAppointmentStatus,
 } from "./appointments.js";
 
 export {
+  CONVERSATION_STATUS_LABEL,
   conversationChannelSchema,
+  conversationDetailSchema,
+  conversationListFilterSchema,
+  conversationListQuerySchema,
+  conversationListResponseSchema,
   conversationSchema,
   conversationStatusSchema,
+  messageDirectionSchema,
+  messageItemSchema,
+  messageSenderTypeSchema,
+  sendDoctorReplySchema,
+  simulateInboundMessageSchema,
+  toggleHandoffSchema,
 } from "./conversations.js";
 export type {
   Conversation,
   ConversationChannel,
+  ConversationDetail,
+  ConversationListFilter,
+  ConversationListItem,
+  ConversationListQuery,
+  ConversationListResponse,
   ConversationStatus,
+  MessageDirection,
+  MessageItem,
+  MessageSenderType,
+  SendDoctorReply,
+  SimulateInboundMessage,
+  ToggleHandoff,
 } from "./conversations.js";
 
 export {

@@ -17,6 +17,8 @@ export const inboundMessageSchema = z.strictObject({
   externalMessageId: z.string().min(1),
   text: z.string().nullable(),
   sentAt: z.string().min(1),
+  businessConnectionId: z.string().nullable().optional(),
+  externalUserName: z.string().nullable().optional(),
 });
 export type InboundMessage = z.infer<typeof inboundMessageSchema>;
 
@@ -25,6 +27,7 @@ export const outboundMessageSchema = z.strictObject({
   externalAccountId: z.string().min(1),
   externalUserId: z.string().min(1),
   text: z.string().min(1),
+  businessConnectionId: z.string().nullable().optional(),
 });
 export type OutboundMessage = z.infer<typeof outboundMessageSchema>;
 
@@ -33,16 +36,38 @@ export const sendResultSchema = z.strictObject({
 });
 export type SendResult = z.infer<typeof sendResultSchema>;
 
+export type TelegramWebhookEvent =
+  | {
+      kind: "business_connection";
+      businessConnectionId: string;
+      userId: string;
+      userName: string | null;
+      isEnabled: boolean;
+    }
+  | {
+      kind: "business_message" | "edited_business_message";
+      inbound: InboundMessage;
+    }
+  | { kind: "ignored" };
+
 export interface ChannelAdapter {
   readonly channel: ChannelKind;
   readonly capabilities: ChannelCapabilities;
+  /** @deprecated Prefer parseWebhook for Telegram Business. */
   parseInbound(raw: unknown): InboundMessage;
+  parseWebhook(raw: unknown): TelegramWebhookEvent;
   send(message: OutboundMessage): Promise<SendResult>;
+  sendText(params: {
+    chatId: string;
+    text: string;
+    businessConnectionId?: string | null;
+  }): Promise<SendResult>;
+  verifyWebhookSecret(headerValue: string | undefined): boolean;
 }
 
 export const defaultTelegramCapabilities: ChannelCapabilities = {
   canInitiate: false,
-  windowHours: null,
+  windowHours: 24,
   buttons: true,
   voice: true,
 };

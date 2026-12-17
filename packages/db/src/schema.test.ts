@@ -86,4 +86,7 @@ it("documents RLS and the shifo_admin role", () => {
     expect(adminSql).toContain(table);
     expect(schema).toContain(`@@map("${table}")`);
   }
+  expect(schema).toContain('@@map("channel_connections")');
+  expect(modelBlock(schema, "Conversation")).toMatch(/status\s+ConversationStatus/);
+  expect(modelBlock(schema, "Message")).toMatch(/senderType\s+MessageSenderType/);
 });

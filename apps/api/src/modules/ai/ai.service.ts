@@ -1,8 +1,13 @@
 import { Injectable } from "@nestjs/common";
-import { UnconfiguredLlmAdapter, UnconfiguredSttAdapter } from "@shifoai/ai";
+import {
+  createAiProviderFromEnv,
+  UnconfiguredSttAdapter,
+  type AiProvider,
+  type SttAdapter,
+} from "@shifoai/ai";
 
 @Injectable()
 export class AiService {
-  readonly llm = new UnconfiguredLlmAdapter();
-  readonly stt = new UnconfiguredSttAdapter();
+  readonly llm: AiProvider = createAiProviderFromEnv();
+  readonly stt: SttAdapter = new UnconfiguredSttAdapter();
 }

@@ -11,7 +11,14 @@ import {
   availableSlotsResponseSchema,
   clinicSettingsSchema,
   clinicSettingsUpdateSchema,
+  conversationDetailSchema,
+  conversationListResponseSchema,
+  conversationSchema,
   healthResponseSchema,
+  messageItemSchema,
+  sendDoctorReplySchema,
+  simulateInboundMessageSchema,
+  toggleHandoffSchema,
   patientCreateSchema,
   patientDetailSchema,
   patientListResponseSchema,
@@ -40,7 +47,15 @@ import {
   type AvailableSlotsResponse,
   type ClinicSettings,
   type ClinicSettingsUpdate,
+  type Conversation,
+  type ConversationDetail,
+  type ConversationListFilter,
+  type ConversationListResponse,
   type HealthResponse,
+  type MessageItem,
+  type SendDoctorReply,
+  type SimulateInboundMessage,
+  type ToggleHandoff,
   type Patient,
   type PatientCreate,
   type PatientDetail,
@@ -277,6 +292,50 @@ export class ApiClient {
       appointmentSchema,
       payload,
     );
+  }
+
+  async listConversations(query: {
+    status?: ConversationListFilter;
+    q?: string;
+  } = {}): Promise<ConversationListResponse> {
+    const params = new URLSearchParams();
+    if (query.status) params.set("status", query.status);
+    if (query.q) params.set("q", query.q);
+    const suffix = params.toString() ? `?${params}` : "";
+    return this.request("GET", `/api/v1/conversations${suffix}`, conversationListResponseSchema);
+  }
+
+  async getConversation(id: string): Promise<ConversationDetail> {
+    return this.request(
+      "GET",
+      `/api/v1/conversations/${encodeURIComponent(id)}`,
+      conversationDetailSchema,
+    );
+  }
+
+  async replyToConversation(id: string, body: SendDoctorReply): Promise<MessageItem> {
+    const payload = sendDoctorReplySchema.parse(body);
+    return this.request(
+      "POST",
+      `/api/v1/conversations/${encodeURIComponent(id)}/messages`,
+      messageItemSchema,
+      payload,
+    );
+  }
+
+  async toggleConversationHandoff(id: string, body: ToggleHandoff): Promise<Conversation> {
+    const payload = toggleHandoffSchema.parse(body);
+    return this.request(
+      "POST",
+      `/api/v1/conversations/${encodeURIComponent(id)}/handoff`,
+      conversationSchema,
+      payload,
+    );
+  }
+
+  async simulateConversation(body: SimulateInboundMessage): Promise<ConversationDetail> {
+    const payload = simulateInboundMessageSchema.parse(body);
+    return this.request("POST", "/api/v1/conversations/simulate", conversationDetailSchema, payload);
   }
 
   private async request<T>(

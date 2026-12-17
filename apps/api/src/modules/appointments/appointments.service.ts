@@ -438,6 +438,20 @@ export class AppointmentsService {
         }).length;
       }
 
+      const handedOff = await tx.conversation.findMany({
+        where: { clinicId, status: "handed_off" },
+        include: {
+          patient: { select: { fullName: true } },
+          messages: {
+            orderBy: { createdAt: "desc" },
+            take: 3,
+            select: { body: true, metadata: true },
+          },
+        },
+        orderBy: { lastMessageAt: "desc" },
+        take: 10,
+      });
+
       return {
         date,
         timezone: "Asia/Tashkent" as const,
@@ -450,6 +464,21 @@ export class AppointmentsService {
           cancelled,
         },
         appointments,
+        handedOffConversations: handedOff.map((c) => {
+          const emergencyFlagged = c.messages.some((m) => {
+            const meta = m.metadata as { emergency?: boolean } | null;
+            return meta?.emergency === true;
+          });
+          return {
+            id: c.id,
+            patientName: c.patient?.fullName ?? c.externalUserName,
+            preview: c.messages[0]?.body ?? null,
+            handoffReason: c.handoffReason,
+            lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
+            unreadCount: c.unreadCount,
+            emergencyFlagged,
+          };
+        }),
       };
     });
   }

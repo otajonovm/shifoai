@@ -362,6 +362,16 @@ textarea {
   color: var(--status-bekor-fg);
 }
 
+.shifo-badge-info {
+  background: color-mix(in srgb, var(--primary) 12%, white);
+  color: var(--primary);
+}
+
+.shifo-badge-danger {
+  background: #fde8e8;
+  color: #b42318;
+}
+
 /* Alerts */
 .shifo-alert {
   display: flex;
@@ -2050,5 +2060,299 @@ textarea {
 
   .shifo-appt-row .shifo-badge {
     justify-self: start;
+  }
+}
+
+/* PR-3 Chatlar */
+.shifo-chats {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 0;
+  min-height: calc(100vh - 120px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--background);
+}
+
+.shifo-chats-inbox,
+.shifo-chats-thread {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shifo-chats-inbox {
+  border-right: 1px solid var(--border);
+  background: #f8fafc;
+}
+
+.shifo-chats-inbox-head {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.shifo-chats-filters {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+
+.shifo-chats-filters button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.shifo-chats-filters button.active {
+  background: color-mix(in srgb, var(--primary) 12%, white);
+  color: var(--primary);
+}
+
+.shifo-chats-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.shifo-chat-row {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  padding: 12px 14px;
+  cursor: pointer;
+  display: grid;
+  gap: 6px;
+}
+
+.shifo-chat-row.active,
+.shifo-chat-row:hover {
+  background: color-mix(in srgb, var(--primary) 8%, white);
+}
+
+.shifo-chat-row-top,
+.shifo-chat-row-meta,
+.shifo-handoff-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shifo-chat-row p,
+.shifo-handoff-row p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shifo-chat-row-meta {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.shifo-unread {
+  min-width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: white;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+}
+
+.shifo-chats-thread {
+  padding: 12px;
+  gap: 12px;
+  background: white;
+}
+
+.shifo-thread-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.shifo-thread-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.shifo-thread-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.shifo-thread-back {
+  display: none;
+}
+
+.shifo-thread-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.shifo-thread-patient {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.shifo-thread-patient p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.shifo-thread-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: #fff7e8;
+  color: #8a5a00;
+  font-size: 0.9rem;
+}
+
+.shifo-thread-messages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  flex: 1;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.shifo-bubble {
+  max-width: min(520px, 92%);
+  padding: 10px 12px;
+  border-radius: 14px;
+  display: grid;
+  gap: 4px;
+}
+
+.shifo-bubble-meta {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.shifo-bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.shifo-bubble-patient {
+  justify-self: start;
+  background: #eef2f7;
+}
+
+.shifo-bubble-ai {
+  justify-self: end;
+  background: color-mix(in srgb, var(--primary) 10%, white);
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, white);
+}
+
+.shifo-bubble-doctor {
+  justify-self: end;
+  background: color-mix(in srgb, var(--accent, #29a566) 14%, white);
+}
+
+.shifo-bubble-system {
+  justify-self: center;
+  background: #f3f4f6;
+  font-size: 0.86rem;
+}
+
+.shifo-thread-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.shifo-handoff-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.shifo-handoff-row {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  text-decoration: none;
+  color: inherit;
+  background: #fff;
+}
+
+.shifo-handoff-row:hover {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+
+@media (max-width: 900px) {
+  .shifo-chats {
+    grid-template-columns: 1fr;
+    min-height: calc(100vh - 140px);
+  }
+
+  .shifo-chats-thread {
+    display: none;
+  }
+
+  .shifo-chats-mobile-thread .shifo-chats-inbox {
+    display: none;
+  }
+
+  .shifo-chats-mobile-thread .shifo-chats-thread {
+    display: flex;
+  }
+
+  .shifo-thread-back {
+    display: inline-flex;
+    border: 0;
+    background: transparent;
+    color: var(--primary);
+    font: inherit;
+    font-weight: 600;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .shifo-thread-actions {
+    margin-left: 0;
+    width: 100%;
   }
 }

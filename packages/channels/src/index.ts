@@ -1,4 +1,8 @@
 export {
+  createTelegramBusinessAdapterFromEnv,
+  TelegramBusinessAdapter,
+} from "./telegram-business.js";
+export {
   channelKindSchema,
   defaultTelegramCapabilities,
   inboundMessageSchema,
@@ -12,4 +16,5 @@ export type {
   InboundMessage,
   OutboundMessage,
   SendResult,
+  TelegramWebhookEvent,
 } from "./types.js";

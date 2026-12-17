@@ -1,9 +1,6 @@
 import { expect, it } from "vitest";
-import {
-  defaultTelegramCapabilities,
-  inboundMessageSchema,
-  type ChannelAdapter,
-} from "./index.js";
+import { TelegramBusinessAdapter } from "./telegram-business.js";
+import { defaultTelegramCapabilities, inboundMessageSchema, type ChannelAdapter } from "./types.js";
 
 it("parses an inbound message through a channel adapter", async () => {
   const adapter: ChannelAdapter = {
@@ -12,17 +9,21 @@ it("parses an inbound message through a channel adapter", async () => {
     parseInbound(raw: unknown) {
       return inboundMessageSchema.parse(raw);
     },
+    parseWebhook() {
+      return { kind: "ignored" };
+    },
     async send() {
       return { externalMessageId: "out_1" };
     },
+    async sendText() {
+      return { externalMessageId: "out_1" };
+    },
+    verifyWebhookSecret(header) {
+      return header === "secret";
+    },
   };
 
-  expect(adapter.capabilities).toEqual({
-    canInitiate: false,
-    windowHours: null,
-    buttons: true,
-    voice: true,
-  });
+  expect(adapter.capabilities.windowHours).toBe(24);
   expect(
     adapter.parseInbound({
       channel: "telegram",
@@ -41,4 +42,36 @@ it("parses an inbound message through a channel adapter", async () => {
       text: "Salom",
     }),
   ).resolves.toEqual({ externalMessageId: "out_1" });
+});
+
+it("parses Telegram Business webhook and verifies secret", () => {
+  const adapter = new TelegramBusinessAdapter("token", "whsec");
+  expect(adapter.verifyWebhookSecret("whsec")).toBe(true);
+  expect(adapter.verifyWebhookSecret("wrong")).toBe(false);
+
+  const event = adapter.parseWebhook({
+    business_message: {
+      message_id: 42,
+      date: 1_700_000_000,
+      text: "Salom, plomba kerak",
+      from: { id: 77, first_name: "Dilnoza" },
+      chat: { id: 77 },
+      business_connection_id: "bc_1",
+    },
+  });
+  expect(event.kind).toBe("business_message");
+  if (event.kind === "business_message") {
+    expect(event.inbound.externalMessageId).toBe("42");
+    expect(event.inbound.businessConnectionId).toBe("bc_1");
+    expect(event.inbound.text).toContain("plomba");
+  }
+
+  const link = adapter.parseWebhook({
+    business_connection: {
+      id: "bc_link",
+      user: { id: 1, first_name: "Dr" },
+      is_enabled: true,
+    },
+  });
+  expect(link).toMatchObject({ kind: "business_connection", businessConnectionId: "bc_link" });
 });

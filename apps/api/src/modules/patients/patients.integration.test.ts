@@ -54,8 +54,12 @@ suite("Patients RLS + duplicate phone", () => {
 
   afterAll(async () => {
     await withClinic(owner, CLINIC_B, async (tx) => {
-      await tx.patientNote.deleteMany({ where: { clinicId: CLINIC_B } });
-      await tx.patient.deleteMany({ where: { clinicId: CLINIC_B } });
+      await tx.patientNote.deleteMany({
+        where: { clinicId: CLINIC_B, patient: { fullName: "Clinic B Secret Patient" } },
+      });
+      await tx.patient.deleteMany({
+        where: { clinicId: CLINIC_B, fullName: "Clinic B Secret Patient" },
+      });
     });
     await owner.$disconnect();
     await app.$disconnect();

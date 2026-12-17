@@ -47,6 +47,40 @@ enum MessageDirection {
   @@map("message_direction")
 }
 
+enum ConversationChannel {
+  telegram_business
+  demo
+  instagram
+  whatsapp
+
+  @@map("conversation_channel")
+}
+
+enum ConversationStatus {
+  ai_active
+  handed_off
+  resolved
+
+  @@map("conversation_status")
+}
+
+enum MessageSenderType {
+  patient
+  ai
+  doctor
+  system
+
+  @@map("message_sender_type")
+}
+
+enum ChannelConnectionStatus {
+  active
+  disconnected
+  pending
+
+  @@map("channel_connection_status")
+}
+
 enum AppointmentStatus {
   scheduled
   confirmed
@@ -79,17 +113,18 @@ model Clinic {
   patients           Patient[]
   patientNotes       PatientNote[]
   appointments       Appointment[]
-  channelAccounts    ChannelAccount[]
-  channelIdentities  ChannelIdentity[]
-  conversations      Conversation[]
-  messages           Message[]
-  drafts             PatientDraft[]
-  importRows         ImportRow[]
-  outboxEvents       OutboxEvent[]
-  aiRuns             AiRun[]
-  auditLogs          AuditLog[]
-  refreshTokens      RefreshToken[]
-  telegramLinkTokens TelegramLinkToken[]
+  channelAccounts     ChannelAccount[]
+  channelIdentities   ChannelIdentity[]
+  channelConnections  ChannelConnection[]
+  conversations       Conversation[]
+  messages            Message[]
+  drafts              PatientDraft[]
+  importRows          ImportRow[]
+  outboxEvents        OutboxEvent[]
+  aiRuns              AiRun[]
+  auditLogs           AuditLog[]
+  refreshTokens       RefreshToken[]
+  telegramLinkTokens  TelegramLinkToken[]
 
   @@map("clinics")
 }
@@ -361,38 +396,73 @@ model ChannelIdentity {
   @@map("channel_identities")
 }
 
+/// Per-clinic Telegram Business (or other) connection.
+model ChannelConnection {
+  id                   String                  @id @default(cuid())
+  clinicId             String                  @map("clinic_id")
+  clinic               Clinic                  @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  channel              ConversationChannel     @default(telegram_business)
+  businessConnectionId String?                 @map("business_connection_id")
+  botUsername          String?                 @map("bot_username")
+  status               ChannelConnectionStatus @default(pending)
+  metadata             Json                    @default("{}")
+  createdAt            DateTime                @default(now()) @map("created_at")
+  updatedAt            DateTime                @updatedAt @map("updated_at")
+
+  @@unique([clinicId, channel, businessConnectionId])
+  @@index([clinicId, status])
+  @@map("channel_connections")
+}
+
 model Conversation {
-  id                String          @id @default(cuid())
-  clinicId          String          @map("clinic_id")
-  clinic            Clinic          @relation(fields: [clinicId], references: [id], onDelete: Restrict)
-  channelAccountId  String          @map("channel_account_id")
-  channelAccount    ChannelAccount  @relation(fields: [channelAccountId], references: [id], onDelete: Restrict)
-  channelIdentityId String?         @map("channel_identity_id")
-  channelIdentity   ChannelIdentity? @relation(fields: [channelIdentityId], references: [id], onDelete: Restrict)
-  patientId         String?         @map("patient_id")
-  patient           Patient?        @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  externalThreadId  String?         @map("external_thread_id")
-  createdAt         DateTime        @default(now()) @map("created_at")
-  updatedAt         DateTime        @updatedAt @map("updated_at")
+  id                          String               @id @default(cuid())
+  clinicId                    String               @map("clinic_id")
+  clinic                      Clinic               @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  /// Legacy ChannelAccount link (optional for DEMO / simulate).
+  channelAccountId            String?              @map("channel_account_id")
+  channelAccount              ChannelAccount?      @relation(fields: [channelAccountId], references: [id], onDelete: Restrict)
+  channelIdentityId           String?              @map("channel_identity_id")
+  channelIdentity             ChannelIdentity?     @relation(fields: [channelIdentityId], references: [id], onDelete: Restrict)
+  patientId                   String?              @map("patient_id")
+  patient                     Patient?             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  channel                     ConversationChannel  @default(demo)
+  externalChatId              String?              @map("external_chat_id")
+  externalBusinessConnectionId String?             @map("external_business_connection_id")
+  externalUserName            String?              @map("external_user_name")
+  /// Kept for older rows; prefer externalChatId.
+  externalThreadId            String?              @map("external_thread_id")
+  status                      ConversationStatus   @default(ai_active)
+  handoffReason               String?              @map("handoff_reason")
+  handoffAt                   DateTime?            @map("handoff_at")
+  lastPatientMessageAt        DateTime?            @map("last_patient_message_at")
+  lastMessageAt               DateTime?            @map("last_message_at")
+  unreadCount                 Int                  @default(0) @map("unread_count")
+  createdAt                   DateTime             @default(now()) @map("created_at")
+  updatedAt                   DateTime             @updatedAt @map("updated_at")
 
   messages Message[]
 
-  @@index([clinicId])
+  @@unique([clinicId, channel, externalChatId])
+  @@index([clinicId, status])
+  @@index([clinicId, lastMessageAt])
   @@index([patientId])
   @@map("conversations")
 }
 
 model Message {
-  id                String           @id @default(cuid())
-  clinicId          String           @map("clinic_id")
-  clinic            Clinic           @relation(fields: [clinicId], references: [id], onDelete: Restrict)
-  conversationId    String           @map("conversation_id")
-  conversation      Conversation     @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  id                String            @id @default(cuid())
+  clinicId          String            @map("clinic_id")
+  clinic            Clinic            @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  conversationId    String            @map("conversation_id")
+  conversation      Conversation      @relation(fields: [conversationId], references: [id], onDelete: Restrict)
   direction         MessageDirection
+  senderType        MessageSenderType @default(patient) @map("sender_type")
   body              String?
-  externalMessageId String?          @map("external_message_id")
-  createdAt         DateTime         @default(now()) @map("created_at")
+  externalMessageId String?           @map("external_message_id")
+  metadata          Json              @default("{}")
+  createdAt         DateTime          @default(now()) @map("created_at")
 
+  @@unique([clinicId, externalMessageId])
   @@index([clinicId])
   @@index([conversationId, createdAt])
   @@map("messages")

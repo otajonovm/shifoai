@@ -120,6 +120,17 @@ export const slotConflictErrorSchema = z.strictObject({
 });
 export type SlotConflictError = z.infer<typeof slotConflictErrorSchema>;
 
+export const todayHandoffChatSchema = z.strictObject({
+  id: z.string().min(1),
+  patientName: z.string().nullable(),
+  preview: z.string().nullable(),
+  handoffReason: z.string().nullable(),
+  lastMessageAt: z.string().nullable(),
+  unreadCount: z.number().int().min(0),
+  emergencyFlagged: z.boolean(),
+});
+export type TodayHandoffChat = z.infer<typeof todayHandoffChatSchema>;
+
 export const todayDashboardResponseSchema = z.strictObject({
   date: z.string(),
   timezone: z.literal("Asia/Tashkent"),
@@ -132,6 +143,7 @@ export const todayDashboardResponseSchema = z.strictObject({
     cancelled: z.number().int().min(0),
   }),
   appointments: z.array(appointmentSchema),
+  handedOffConversations: z.array(todayHandoffChatSchema).default([]),
 });
 export type TodayDashboardResponse = z.infer<typeof todayDashboardResponseSchema>;
 

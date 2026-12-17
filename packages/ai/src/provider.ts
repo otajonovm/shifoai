@@ -1,0 +1,182 @@
+import { DENTAL_ADMIN_SYSTEM_PROMPT, buildUserTurn } from "./prompt.js";
+import { geminiToolDeclarations, parseToolCallsFromModelText, type AiToolCall } from "./tools.js";
+
+export interface LlmMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface LlmCompletionRequest {
+  messages: readonly LlmMessage[];
+  maxOutputTokens?: number;
+}
+
+export interface LlmCompletion {
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+  toolCalls?: AiToolCall[];
+}
+
+export interface AiProvider {
+  readonly provider: string;
+  complete(request: LlmCompletionRequest): Promise<LlmCompletion>;
+}
+
+/** @deprecated Prefer AiProvider — kept for existing call sites. */
+export type LlmAdapter = AiProvider;
+
+export interface SttRequest {
+  audio: Uint8Array;
+  mimeType: string;
+  locale?: "uz-Latn" | "ru" | "en";
+}
+
+export interface SttResult {
+  text: string;
+}
+
+export interface SttAdapter {
+  readonly provider: string;
+  transcribe(request: SttRequest): Promise<SttResult>;
+}
+
+export class UnconfiguredLlmAdapter implements LlmAdapter {
+  readonly provider = "unconfigured";
+
+  complete(_request: LlmCompletionRequest): Promise<LlmCompletion> {
+    return Promise.reject(new Error("LLM adapter is not configured"));
+  }
+}
+
+export class UnconfiguredSttAdapter implements SttAdapter {
+  readonly provider = "unconfigured";
+
+  transcribe(_request: SttRequest): Promise<SttResult> {
+    return Promise.reject(new Error("STT adapter is not configured"));
+  }
+}
+
+/** Deterministic offline provider for CI / unit tests / missing GEMINI_API_KEY. */
+export class MockAiProvider implements AiProvider {
+  readonly provider = "mock";
+
+  complete(request: LlmCompletionRequest): Promise<LlmCompletion> {
+    const lastUser = [...request.messages].reverse().find((m) => m.role === "user")?.content ?? "";
+    const lower = lastUser.toLowerCase();
+
+    if (/slot|bo'?sh|свобод|band\s*qil|yozib|запись|book/.test(lower)) {
+      const text =
+        "Xizmat va sana uchun bo'sh vaqtlarni tekshiraman.\n```json\n{\"tool\":\"check_available_slots\",\"arguments\":{\"date\":\"2026-12-18\",\"serviceId\":\"svc_demo\"}}\n```";
+      return Promise.resolve({
+        text,
+        inputTokens: 40,
+        outputTokens: 30,
+        toolCalls: parseToolCallsFromModelText(text),
+      });
+    }
+
+    if (/narx|цена|price|xizmat|услуг/.test(lower)) {
+      const text =
+        "Xizmatlar ro'yxatini ko'rsataman.\n```json\n{\"tool\":\"get_clinic_services\",\"arguments\":{}}\n```";
+      return Promise.resolve({
+        text,
+        inputTokens: 30,
+        outputTokens: 20,
+        toolCalls: parseToolCallsFromModelText(text),
+      });
+    }
+
+    if (/shifokor|врач|doctor|muzokara|переговор/.test(lower)) {
+      const text =
+        "Bu savol uchun shifokorga uzataman.\n```json\n{\"tool\":\"handoff_to_doctor\",\"arguments\":{\"reason\":\"Klinik / murakkab savol\"}}\n```";
+      return Promise.resolve({
+        text,
+        inputTokens: 25,
+        outputTokens: 25,
+        toolCalls: parseToolCallsFromModelText(text),
+      });
+    }
+
+    const text =
+      "Assalomu alaykum! Men ShifoAI — kabinet admin yordamchisiman. Qabul yozish, xizmatlar yoki bo'sh vaqtlar bo'yicha yordam beraman.";
+    return Promise.resolve({ text, inputTokens: 20, outputTokens: 28, toolCalls: [] });
+  }
+}
+
+export class GeminiAiProvider implements AiProvider {
+  readonly provider = "gemini";
+
+  constructor(
+    private readonly apiKey: string,
+    private readonly model = process.env["GEMINI_MODEL"] || "gemini-2.5-flash",
+  ) {}
+
+  async complete(request: LlmCompletionRequest): Promise<LlmCompletion> {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const system =
+      request.messages.find((m) => m.role === "system")?.content ?? DENTAL_ADMIN_SYSTEM_PROMPT;
+    const contents = request.messages
+      .filter((m) => m.role !== "system")
+      .map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      }));
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents,
+        tools: [{ functionDeclarations: geminiToolDeclarations }],
+        generationConfig: {
+          maxOutputTokens: request.maxOutputTokens ?? 1024,
+          temperature: 0.4,
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Gemini API error ${response.status}`);
+    }
+
+    const data = (await response.json()) as {
+      candidates?: Array<{
+        content?: {
+          parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }>;
+        };
+      }>;
+      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+    };
+
+    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    const textParts = parts.map((p) => p.text).filter(Boolean).join("\n");
+    const toolCalls: AiToolCall[] = parts
+      .filter((p) => p.functionCall?.name)
+      .map((p) => ({
+        name: p.functionCall!.name as AiToolCall["name"],
+        arguments: p.functionCall!.args ?? {},
+      }));
+
+    const text = textParts || (toolCalls.length ? "Tool chaqiruvi bajarilmoqda." : "");
+    return {
+      text,
+      inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
+      outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
+      toolCalls: toolCalls.length ? toolCalls : parseToolCallsFromModelText(text),
+    };
+  }
+}
+
+export function createAiProviderFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): AiProvider {
+  const key = env["GEMINI_API_KEY"]?.trim();
+  if (!key) {
+    return new MockAiProvider();
+  }
+  return new GeminiAiProvider(key, env["GEMINI_MODEL"]?.trim() || "gemini-2.5-flash");
+}
+
+export { DENTAL_ADMIN_SYSTEM_PROMPT, buildUserTurn };

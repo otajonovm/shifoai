@@ -27,6 +27,8 @@ async function bootstrap(): Promise<void> {
     exclude: [
       { path: "health", method: RequestMethod.GET },
       { path: "webhooks/:channel", method: RequestMethod.POST },
+      { path: "webhooks/telegram", method: RequestMethod.POST },
+      { path: "webhooks/telegram/:clinicSlug", method: RequestMethod.POST },
     ],
   });
   app.enableCors({

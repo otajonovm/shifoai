@@ -4,6 +4,8 @@ export type BadgeTone =
   | "neutral"
   | "success"
   | "warning"
+  | "info"
+  | "danger"
   | "yangi"
   | "tasdiqlangan"
   | "kutilmoqda"

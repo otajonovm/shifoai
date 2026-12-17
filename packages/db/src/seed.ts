@@ -245,6 +245,9 @@ async function main(): Promise<void> {
       });
     }
 
+    await tx.message.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
+    await tx.conversation.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
+    await tx.channelConnection.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
     await tx.appointment.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
     await tx.patientNote.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
     await tx.patient.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
@@ -445,6 +448,230 @@ async function main(): Promise<void> {
           createdBy: DEMO_USER_ID,
         },
       });
+    }
+
+    await tx.channelConnection.create({
+      data: {
+        id: "chconn01tg",
+        clinicId: DEMO_CLINIC_ID,
+        channel: "telegram_business",
+        businessConnectionId: "biz_demo_nur",
+        botUsername: "shifoai_demo_bot",
+        status: "active",
+      },
+    });
+
+    const now = new Date();
+    const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000);
+
+    const seedChats: Array<{
+      id: string;
+      patientId: string;
+      channel: "telegram_business" | "demo";
+      externalChatId: string;
+      externalUserName: string;
+      status: "ai_active" | "handed_off" | "resolved";
+      handoffReason?: string;
+      unreadCount: number;
+      messages: Array<{
+        id: string;
+        direction: "inbound" | "outbound";
+        senderType: "patient" | "ai" | "doctor" | "system";
+        body: string;
+        minutesAgo: number;
+        metadata?: Record<string, string | boolean>;
+      }>;
+    }> = [
+      {
+        id: "conv01booking",
+        patientId: "pat01dilnoza",
+        channel: "telegram_business",
+        externalChatId: "tg_dilnoza",
+        externalUserName: "Dilnoza K.",
+        status: "ai_active",
+        unreadCount: 0,
+        messages: [
+          {
+            id: "msg01a",
+            direction: "inbound",
+            senderType: "patient",
+            body: "Assalomu alaykum! Ertaga plomba uchun bo'sh vaqt bormi?",
+            minutesAgo: 40,
+          },
+          {
+            id: "msg01b",
+            direction: "outbound",
+            senderType: "ai",
+            body: "Assalomu alaykum, Dilnoza! 18-dekabr uchun 10:00 va 11:30 bo'sh. Qaysi vaqt qulay?",
+            minutesAgo: 38,
+          },
+          {
+            id: "msg01c",
+            direction: "inbound",
+            senderType: "patient",
+            body: "10:00 bo'lsin, rahmat.",
+            minutesAgo: 35,
+          },
+        ],
+      },
+      {
+        id: "conv02handoff",
+        patientId: "pat05bobur",
+        channel: "telegram_business",
+        externalChatId: "tg_bobur",
+        externalUserName: "Bobur T.",
+        status: "handed_off",
+        handoffReason: "Narx muzokarasi — shifokor javobi kerak",
+        unreadCount: 2,
+        messages: [
+          {
+            id: "msg02a",
+            direction: "inbound",
+            senderType: "patient",
+            body: "Implant konsultatsiya 450 000 so'm deb yozilgan. Chegirma bo'ladimi?",
+            minutesAgo: 25,
+          },
+          {
+            id: "msg02b",
+            direction: "outbound",
+            senderType: "ai",
+            body: "Bu savol uchun shifokorga uzataman — u tez orada javob beradi.",
+            minutesAgo: 24,
+          },
+          {
+            id: "msg02c",
+            direction: "inbound",
+            senderType: "patient",
+            body: "Kutaman, rahmat.",
+            minutesAgo: 20,
+          },
+        ],
+      },
+      {
+        id: "conv03emergency",
+        patientId: "pat03aziz",
+        channel: "telegram_business",
+        externalChatId: "tg_aziz",
+        externalUserName: "Aziz R.",
+        status: "handed_off",
+        handoffReason: "Favqulodda holat — 103",
+        unreadCount: 1,
+        messages: [
+          {
+            id: "msg03a",
+            direction: "inbound",
+            senderType: "patient",
+            body: "Yuzim qattiq shishib, nafas olish qiyin! Nima qilay?",
+            minutesAgo: 12,
+            metadata: { emergency: true, reason: "red_flag_dental_medical" },
+          },
+          {
+            id: "msg03b",
+            direction: "outbound",
+            senderType: "ai",
+            body: "Bu holatda darhol 103 (Tez yordam) ga qo'ng'iroq qiling. Men shifokorga uzataman.",
+            minutesAgo: 11,
+            metadata: { emergency: true },
+          },
+        ],
+      },
+      {
+        id: "conv04resolved",
+        patientId: "pat04malika",
+        channel: "telegram_business",
+        externalChatId: "tg_malika",
+        externalUserName: "Malika Y.",
+        status: "resolved",
+        unreadCount: 0,
+        messages: [
+          {
+            id: "msg04a",
+            direction: "inbound",
+            senderType: "patient",
+            body: "Здравствуйте, подскажите адрес клиники?",
+            minutesAgo: 180,
+          },
+          {
+            id: "msg04b",
+            direction: "outbound",
+            senderType: "ai",
+            body: "Здравствуйте! Мы в Ташкенте, Чиланзар. Запись тоже могу оформить.",
+            minutesAgo: 178,
+          },
+          {
+            id: "msg04c",
+            direction: "outbound",
+            senderType: "doctor",
+            body: "Manzilni yubordim, rahmat!",
+            minutesAgo: 170,
+          },
+        ],
+      },
+      {
+        id: "conv05demo",
+        patientId: "pat06sevara",
+        channel: "demo",
+        externalChatId: "demo-ai-test",
+        externalUserName: "AI sinov bemori",
+        status: "ai_active",
+        unreadCount: 0,
+        messages: [
+          {
+            id: "msg05a",
+            direction: "inbound",
+            senderType: "patient",
+            body: "Salom, xizmatlar ro'yxatini ko'rsatib bering.",
+            minutesAgo: 5,
+          },
+          {
+            id: "msg05b",
+            direction: "outbound",
+            senderType: "ai",
+            body: "Albatta! Konsultatsiya, plomba, tozalash va implant konsultatsiya mavjud.",
+            minutesAgo: 4,
+          },
+        ],
+      },
+    ];
+
+    for (const chat of seedChats) {
+      const lastAt = minutesAgo(Math.min(...chat.messages.map((m) => m.minutesAgo)));
+      const lastPatient = chat.messages
+        .filter((m) => m.senderType === "patient")
+        .sort((a, b) => a.minutesAgo - b.minutesAgo)[0];
+      await tx.conversation.create({
+        data: {
+          id: chat.id,
+          clinicId: DEMO_CLINIC_ID,
+          patientId: chat.patientId,
+          channel: chat.channel,
+          externalChatId: chat.externalChatId,
+          externalBusinessConnectionId:
+            chat.channel === "telegram_business" ? "biz_demo_nur" : null,
+          externalUserName: chat.externalUserName,
+          status: chat.status,
+          handoffReason: chat.handoffReason ?? null,
+          handoffAt: chat.status === "handed_off" ? minutesAgo(15) : null,
+          lastPatientMessageAt: lastPatient ? minutesAgo(lastPatient.minutesAgo) : null,
+          lastMessageAt: lastAt,
+          unreadCount: chat.unreadCount,
+        },
+      });
+      for (const msg of chat.messages) {
+        await tx.message.create({
+          data: {
+            id: msg.id,
+            clinicId: DEMO_CLINIC_ID,
+            conversationId: chat.id,
+            direction: msg.direction,
+            senderType: msg.senderType,
+            body: msg.body,
+            externalMessageId: `${chat.id}_${msg.id}`,
+            metadata: msg.metadata ?? {},
+            createdAt: minutesAgo(msg.minutesAgo),
+          },
+        });
+      }
     }
   });
 
