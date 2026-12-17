@@ -10,7 +10,7 @@ ENV PATH=$PNPM_HOME:$PATH
 RUN corepack enable
 
 FROM base AS deps
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.depcruise.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.depcruise.json .npmrc ./
 COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY apps/web/package.json apps/web/
@@ -27,6 +27,8 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS build
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+ARG API_INTERNAL_URL
+ARG NEXT_PUBLIC_API_URL
 RUN pnpm --filter @shifoai/web... build \
   && test -d apps/web/.next/standalone \
   && test -d apps/web/.next/static
