@@ -1,0 +1,394 @@
+// ShifoAI tenant foundation.
+// Patient.phoneE164 is indexed and intentionally not unique.
+// User.clinicId is required. Platform admins live in platform_admins.
+// AuditLog is append-only: no updatedAt, and application code must not update or delete rows.
+// ai_runs stores aggregate usage only. Do not add prompt or message text.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ClinicRole {
+  OWNER
+  DOCTOR
+  RECEPTIONIST
+
+  @@map("clinic_role")
+}
+
+enum AuditActorType {
+  doctor
+  ai
+  system
+  support
+
+  @@map("audit_actor_type")
+}
+
+enum ChannelKind {
+  telegram
+  instagram
+  whatsapp
+  voice
+
+  @@map("channel_kind")
+}
+
+enum MessageDirection {
+  inbound
+  outbound
+
+  @@map("message_direction")
+}
+
+enum AppointmentStatus {
+  scheduled
+  confirmed
+  completed
+  cancelled
+  no_show
+
+  @@map("appointment_status")
+}
+
+model Clinic {
+  id              String   @id @default(cuid())
+  name            String
+  aiEnabled       Boolean  @default(true) @map("ai_enabled")
+  dailyAiLimitUzs Int?     @map("daily_ai_limit_uzs")
+  featureFlags    Json     @default("{}") @map("feature_flags")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  branches           Branch[]
+  users              User[]
+  patients           Patient[]
+  appointments       Appointment[]
+  channelAccounts    ChannelAccount[]
+  channelIdentities  ChannelIdentity[]
+  conversations      Conversation[]
+  messages           Message[]
+  drafts             PatientDraft[]
+  importRows         ImportRow[]
+  outboxEvents       OutboxEvent[]
+  aiRuns             AiRun[]
+  auditLogs          AuditLog[]
+  refreshTokens      RefreshToken[]
+  telegramLinkTokens TelegramLinkToken[]
+
+  @@map("clinics")
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  clinicId  String   @map("clinic_id")
+  clinic    Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  users        User[]
+  patients     Patient[]
+  appointments Appointment[]
+  drafts       PatientDraft[]
+
+  @@index([clinicId])
+  @@map("branches")
+}
+
+/// Clinic staff. clinicId is required. Platform operators are PlatformAdmin rows.
+model User {
+  id                 String     @id @default(cuid())
+  clinicId           String     @map("clinic_id")
+  clinic             Clinic     @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  branchId           String?    @map("branch_id")
+  branch             Branch?    @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  role               ClinicRole @default(OWNER)
+  fullName           String     @map("full_name")
+  phoneE164          String?    @map("phone_e164")
+  email              String?
+  /// argon2id hash. Never store the password.
+  passwordHash       String     @map("password_hash")
+  telegramUserId     String?    @unique @map("telegram_user_id")
+  /// AES-256-GCM envelope from @shifoai/crypto. Null until TOTP is enrolled.
+  totpSecretEnc      String?    @map("totp_secret_enc")
+  totpEnabled        Boolean    @default(false) @map("totp_enabled")
+  /// Hashed recovery codes. Never store the raw codes.
+  recoveryCodeHashes String[]   @default([]) @map("recovery_code_hashes")
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+
+  refreshTokens      RefreshToken[]
+  telegramLinkTokens TelegramLinkToken[]
+
+  @@unique([clinicId, email])
+  @@unique([clinicId, phoneE164])
+  @@index([clinicId])
+  @@map("users")
+}
+
+/// Platform operator. No clinicId. TOTP fields are mandatory.
+model PlatformAdmin {
+  id                 String   @id @default(cuid())
+  email              String   @unique
+  fullName           String   @map("full_name")
+  /// argon2id hash.
+  passwordHash       String   @map("password_hash")
+  /// AES-256-GCM envelope. Required before an admin JWT is issued.
+  totpSecretEnc      String   @map("totp_secret_enc")
+  totpEnabled        Boolean  @default(true) @map("totp_enabled")
+  /// Hashed recovery codes. Never store the raw codes.
+  recoveryCodeHashes String[] @default([]) @map("recovery_code_hashes")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_admins")
+}
+
+/// Opaque refresh token. Persist tokenHash only. Reuse of a rotated token revokes familyId.
+model RefreshToken {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clinicId     String    @map("clinic_id")
+  clinic       Clinic    @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  tokenHash    String    @unique @map("token_hash")
+  familyId     String    @map("family_id")
+  replacedById String?   @unique @map("replaced_by_id")
+  revokedAt    DateTime? @map("revoked_at")
+  expiresAt    DateTime  @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([familyId])
+  @@index([userId])
+  @@index([clinicId])
+  @@map("refresh_tokens")
+}
+
+/// One-time /start token that links a Telegram account to users.telegramUserId.
+model TelegramLinkToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clinicId  String    @map("clinic_id")
+  clinic    Clinic    @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([clinicId])
+  @@map("telegram_link_tokens")
+}
+
+/// phoneE164 is shared by family members. Index it. Do not unique (clinicId, phoneE164).
+model Patient {
+  id           String    @id @default(cuid())
+  clinicId     String    @map("clinic_id")
+  clinic       Clinic    @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  branchId     String?   @map("branch_id")
+  branch       Branch?   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  fullName     String    @map("full_name")
+  phoneE164    String?   @map("phone_e164")
+  mergedIntoId String?   @map("merged_into_id")
+  mergedInto   Patient?  @relation("PatientMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  mergedFrom   Patient[] @relation("PatientMerge")
+  mergedAt     DateTime? @map("merged_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  appointments  Appointment[]
+  identities    ChannelIdentity[]
+  conversations Conversation[]
+  drafts        PatientDraft[]
+  importRows    ImportRow[]
+
+  @@index([clinicId, phoneE164])
+  @@index([mergedIntoId])
+  @@map("patients")
+}
+
+model Appointment {
+  id        String            @id @default(cuid())
+  clinicId  String            @map("clinic_id")
+  clinic    Clinic            @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  branchId  String?           @map("branch_id")
+  branch    Branch?           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  patientId String            @map("patient_id")
+  patient   Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  startsAt  DateTime          @map("starts_at")
+  endsAt    DateTime?         @map("ends_at")
+  status    AppointmentStatus @default(scheduled)
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  @@index([clinicId, startsAt])
+  @@index([patientId])
+  @@map("appointments")
+}
+
+model ChannelAccount {
+  id             String      @id @default(cuid())
+  clinicId       String      @map("clinic_id")
+  clinic         Clinic      @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  kind           ChannelKind
+  externalId     String      @map("external_id")
+  displayName    String?     @map("display_name")
+  /// AES-256-GCM envelope. Never log this value.
+  credentialsEnc String?     @map("credentials_enc")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  identities    ChannelIdentity[]
+  conversations Conversation[]
+
+  @@unique([clinicId, kind, externalId])
+  @@index([clinicId])
+  @@map("channel_accounts")
+}
+
+model ChannelIdentity {
+  id               String         @id @default(cuid())
+  clinicId         String         @map("clinic_id")
+  clinic           Clinic         @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  channelAccountId String         @map("channel_account_id")
+  channelAccount   ChannelAccount @relation(fields: [channelAccountId], references: [id], onDelete: Restrict)
+  patientId        String?        @map("patient_id")
+  patient          Patient?       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  externalUserId   String         @map("external_user_id")
+  phoneE164        String?        @map("phone_e164")
+  displayName      String?        @map("display_name")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  conversations Conversation[]
+
+  @@unique([channelAccountId, externalUserId])
+  @@index([clinicId])
+  @@index([phoneE164])
+  @@index([patientId])
+  @@map("channel_identities")
+}
+
+model Conversation {
+  id                String          @id @default(cuid())
+  clinicId          String          @map("clinic_id")
+  clinic            Clinic          @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  channelAccountId  String          @map("channel_account_id")
+  channelAccount    ChannelAccount  @relation(fields: [channelAccountId], references: [id], onDelete: Restrict)
+  channelIdentityId String?         @map("channel_identity_id")
+  channelIdentity   ChannelIdentity? @relation(fields: [channelIdentityId], references: [id], onDelete: Restrict)
+  patientId         String?         @map("patient_id")
+  patient           Patient?        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  externalThreadId  String?         @map("external_thread_id")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  messages Message[]
+
+  @@index([clinicId])
+  @@index([patientId])
+  @@map("conversations")
+}
+
+model Message {
+  id                String           @id @default(cuid())
+  clinicId          String           @map("clinic_id")
+  clinic            Clinic           @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  conversationId    String           @map("conversation_id")
+  conversation      Conversation     @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  direction         MessageDirection
+  body              String?
+  externalMessageId String?          @map("external_message_id")
+  createdAt         DateTime         @default(now()) @map("created_at")
+
+  @@index([clinicId])
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model PatientDraft {
+  id        String   @id @default(cuid())
+  clinicId  String   @map("clinic_id")
+  clinic    Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  branchId  String?  @map("branch_id")
+  branch    Branch?  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  patientId String?  @map("patient_id")
+  patient   Patient? @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  source    String
+  payload   Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([clinicId])
+  @@map("drafts")
+}
+
+model ImportRow {
+  id        String   @id @default(cuid())
+  clinicId  String   @map("clinic_id")
+  clinic    Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  source    String
+  rowNumber Int      @map("row_number")
+  raw       Json
+  patientId String?  @map("patient_id")
+  patient   Patient? @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  status    String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([clinicId])
+  @@map("import_rows")
+}
+
+model OutboxEvent {
+  id          String    @id @default(cuid())
+  clinicId    String    @map("clinic_id")
+  clinic      Clinic    @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at")
+  publishedAt DateTime? @map("published_at")
+
+  @@index([clinicId, publishedAt])
+  @@map("outbox_events")
+}
+
+/// Aggregate model usage. No prompt, transcript, or message body.
+model AiRun {
+  id           String   @id @default(cuid())
+  clinicId     String   @map("clinic_id")
+  clinic       Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  kind         String
+  inputTokens  Int      @default(0) @map("input_tokens")
+  outputTokens Int      @default(0) @map("output_tokens")
+  costUzs      Int      @default(0) @map("cost_uzs")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([clinicId, createdAt])
+  @@map("ai_runs")
+}
+
+/// Append-only. Do not update or delete rows.
+model AuditLog {
+  id         String         @id @default(cuid())
+  clinicId   String?        @map("clinic_id")
+  clinic     Clinic?        @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  actorType  AuditActorType @map("actor_type")
+  actorId    String?        @map("actor_id")
+  action     String
+  entityType String         @map("entity_type")
+  entityId   String?        @map("entity_id")
+  metadata   Json?
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  @@index([clinicId, createdAt])
+  @@map("audit_logs")
+}

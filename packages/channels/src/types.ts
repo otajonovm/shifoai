@@ -1,0 +1,48 @@
+import { z } from "zod";
+
+export const channelKindSchema = z.enum(["telegram", "instagram", "whatsapp", "voice"]);
+export type ChannelKind = z.infer<typeof channelKindSchema>;
+
+export interface ChannelCapabilities {
+  canInitiate: boolean;
+  windowHours: number | null;
+  buttons: boolean;
+  voice: boolean;
+}
+
+export const inboundMessageSchema = z.strictObject({
+  channel: channelKindSchema,
+  externalAccountId: z.string().min(1),
+  externalUserId: z.string().min(1),
+  externalMessageId: z.string().min(1),
+  text: z.string().nullable(),
+  sentAt: z.string().min(1),
+});
+export type InboundMessage = z.infer<typeof inboundMessageSchema>;
+
+export const outboundMessageSchema = z.strictObject({
+  channel: channelKindSchema,
+  externalAccountId: z.string().min(1),
+  externalUserId: z.string().min(1),
+  text: z.string().min(1),
+});
+export type OutboundMessage = z.infer<typeof outboundMessageSchema>;
+
+export const sendResultSchema = z.strictObject({
+  externalMessageId: z.string().min(1),
+});
+export type SendResult = z.infer<typeof sendResultSchema>;
+
+export interface ChannelAdapter {
+  readonly channel: ChannelKind;
+  readonly capabilities: ChannelCapabilities;
+  parseInbound(raw: unknown): InboundMessage;
+  send(message: OutboundMessage): Promise<SendResult>;
+}
+
+export const defaultTelegramCapabilities: ChannelCapabilities = {
+  canInitiate: false,
+  windowHours: null,
+  buttons: true,
+  voice: true,
+};

@@ -1,0 +1,78 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, it } from "vitest";
+
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function readPackageFile(relativePath: string): string {
+  return readFileSync(path.join(packageRoot, relativePath), "utf8");
+}
+
+function modelBlock(source: string, name: string): string {
+  const marker = `model ${name} {`;
+  const start = source.indexOf(marker);
+  if (start < 0) {
+    throw new Error(`Missing model ${name}`);
+  }
+  const rest = source.slice(start + marker.length);
+  const nextModel = rest.indexOf("\nmodel ");
+  return nextModel < 0 ? rest : rest.slice(0, nextModel);
+}
+
+const schema = readPackageFile("prisma/schema.prisma");
+
+it("keeps clinic users separate from platform admins", () => {
+  const user = modelBlock(schema, "User");
+  const admin = modelBlock(schema, "PlatformAdmin");
+  const roles = schema.match(/enum ClinicRole \{([^}]*)\}/)?.[1] ?? "";
+
+  expect(user).toMatch(/clinicId\s+String\s+@map\("clinic_id"\)/);
+  expect(user).not.toMatch(/clinicId\s+String\?/);
+  expect(admin).not.toMatch(/clinicId/);
+  expect(admin).toMatch(/totpSecretEnc\s+String\s+@map\("totp_secret_enc"\)/);
+  expect(admin).toMatch(/totpEnabled\s+Boolean/);
+  expect(admin).toMatch(/recoveryCodeHashes\s+String\[\]/);
+  expect(schema).toContain('@@map("platform_admins")');
+  expect(roles).toContain("OWNER");
+  expect(roles).not.toContain("SUPER_ADMIN");
+});
+
+it("indexes patient phones without a unique constraint", () => {
+  const patient = modelBlock(schema, "Patient");
+  expect(patient).toMatch(/phoneE164\s+String\?/);
+  expect(patient).toMatch(/@@index\(\[clinicId, phoneE164\]\)/);
+  expect(patient).not.toMatch(/@@unique\(\[clinicId, phoneE164\]\)/);
+  expect(patient).toMatch(/mergedIntoId\s+String\?/);
+  expect(patient).toMatch(/mergedAt\s+DateTime\?/);
+});
+
+it("stores clinic AI controls and append-only audit rows", () => {
+  const clinic = modelBlock(schema, "Clinic");
+  const audit = modelBlock(schema, "AuditLog");
+  expect(clinic).toMatch(/aiEnabled\s+Boolean\s+@default\(true\)/);
+  expect(clinic).toMatch(/dailyAiLimitUzs\s+Int\?/);
+  expect(clinic).toMatch(/featureFlags\s+Json/);
+  expect(audit).toMatch(/actorType\s+AuditActorType/);
+  expect(audit).not.toMatch(/updatedAt/);
+  expect(schema).toMatch(/enum AuditActorType \{[^}]*doctor[^}]*ai[^}]*system[^}]*support/);
+});
+
+it("documents RLS and the shifo_admin role", () => {
+  const rls = readPackageFile("prisma/sql/tenant_rls.sql");
+  const adminSql = readPackageFile("prisma/sql/admin_role.sql");
+  expect(rls).toContain("set_config('app.clinic_id'");
+  expect(adminSql).toContain("NOBYPASSRLS");
+  expect(adminSql).toContain("SECURITY DEFINER");
+  for (const table of [
+    "patients",
+    "conversations",
+    "messages",
+    "appointments",
+    "drafts",
+    "import_rows",
+  ]) {
+    expect(adminSql).toContain(table);
+    expect(schema).toContain(`@@map("${table}")`);
+  }
+});

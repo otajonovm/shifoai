@@ -1,0 +1,29 @@
+{
+  "name": "shifoai",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "depcheck": "pnpm --filter @shifoai/db generate && depcruise --config .dependency-cruiser.cjs apps packages",
+    "db:validate": "pnpm --filter @shifoai/db validate"
+  },
+  "devDependencies": {
+    "dependency-cruiser": "18.9.1",
+    "turbo": "2.11.17",
+    "typescript": "6.0.3"
+  },
+  "pnpm": {
+    "peerDependencyRules": {
+      "ignoreMissing": ["class-validator", "class-transformer"]
+    },
+    "onlyBuiltDependencies": ["@prisma/engines", "esbuild", "prisma"]
+  }
+}

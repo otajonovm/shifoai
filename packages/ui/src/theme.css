@@ -1,0 +1,224 @@
+:root {
+  --shifo-primary: #14457D;
+  --shifo-primary-ink: #0e325c;
+  --shifo-accent: #29A465;
+  --shifo-canvas: #f3f6f8;
+  --shifo-surface: #ffffff;
+  --shifo-ink: #122033;
+  --shifo-muted: #5e6e80;
+  --shifo-line: #d9e2ea;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--shifo-ink);
+  background: var(--shifo-canvas);
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+.shifo-skip {
+  position: absolute;
+  left: 12px;
+  top: -48px;
+  z-index: 2;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--shifo-primary);
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.shifo-skip:focus {
+  top: 12px;
+}
+
+.shifo-shell {
+  min-height: 100vh;
+}
+
+.shifo-shell-miniapp {
+  max-width: 32rem;
+  margin: 0 auto;
+  background: var(--shifo-surface);
+  box-shadow: 0 0 0 1px var(--shifo-line);
+}
+
+.shifo-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  background: var(--shifo-surface);
+  border-bottom: 1px solid var(--shifo-line);
+}
+
+.shifo-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shifo-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background:
+    linear-gradient(var(--shifo-accent), var(--shifo-accent)) 0 0 / 100% 8px no-repeat,
+    var(--shifo-primary);
+}
+
+.shifo-eyebrow,
+.shifo-lede,
+.shifo-footnote,
+.shifo-card p {
+  color: var(--shifo-muted);
+}
+
+.shifo-eyebrow {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.shifo-wordmark,
+.shifo-main h1,
+.shifo-card h2 {
+  font-family: Georgia, "Iowan Old Style", Palatino, "Palatino Linotype", serif;
+}
+
+.shifo-wordmark {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--shifo-primary);
+}
+
+.shifo-main {
+  width: min(1080px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 32px 0 56px;
+}
+
+.shifo-shell-miniapp .shifo-main {
+  width: auto;
+  padding: 24px 20px 48px;
+}
+
+.shifo-shell-miniapp .shifo-grid {
+  grid-template-columns: 1fr;
+}
+
+.shifo-main h1 {
+  margin: 0;
+  color: var(--shifo-primary);
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.shifo-lede {
+  max-width: 40rem;
+  margin: 12px 0 0;
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.shifo-notice {
+  margin: 20px 0 0;
+  padding: 14px 16px;
+  border: 1px solid #b7e4cb;
+  border-radius: 12px;
+  background: #e7f6ee;
+  color: #145c38;
+  line-height: 1.5;
+}
+
+.shifo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.shifo-card {
+  padding: 18px 18px 20px;
+  border: 1px solid var(--shifo-line);
+  border-radius: 16px;
+  background: var(--shifo-surface);
+  box-shadow: 0 1px 0 rgba(18, 32, 51, 0.04);
+}
+
+.shifo-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.shifo-card p,
+.shifo-footnote {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.shifo-footnote {
+  margin-top: 28px;
+  font-size: 0.9rem;
+}
+
+.shifo-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.shifo-button:focus-visible {
+  outline: 3px solid var(--shifo-accent);
+  outline-offset: 2px;
+}
+
+.shifo-button-primary,
+.shifo-button-primary:visited {
+  background: var(--shifo-primary);
+  color: #ffffff;
+}
+
+.shifo-button-primary:hover {
+  background: var(--shifo-primary-ink);
+}
+
+.shifo-button-ghost,
+.shifo-button-ghost:visited {
+  border-color: var(--shifo-primary);
+  background: transparent;
+  color: var(--shifo-primary);
+}
+
+@media (max-width: 640px) {
+  .shifo-topbar {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px;
+  }
+
+  .shifo-main {
+    width: auto;
+    padding: 24px 16px 40px;
+  }
+}

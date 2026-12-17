@@ -1,0 +1,24 @@
+{
+  "name": "@shifoai/config",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/nestjs.json": "./tsconfig/nestjs.json",
+    "./tsconfig/nextjs.json": "./tsconfig/nextjs.json",
+    "./tsconfig/react-library.json": "./tsconfig/react-library.json",
+    "./eslint/base.mjs": "./eslint/base.mjs",
+    "./vitest/preset.mjs": "./vitest/preset.mjs"
+  },
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "eslint": "10.17.0",
+    "typescript-eslint": "8.76.0"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

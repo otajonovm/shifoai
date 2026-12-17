@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "ignoreDeprecations": "6.0",
+    "baseUrl": ".",
+    "paths": {
+      "@shifoai/ai": ["packages/ai/src/index.ts"],
+      "@shifoai/api-client": ["packages/api-client/src/index.ts"],
+      "@shifoai/channels": ["packages/channels/src/index.ts"],
+      "@shifoai/crypto": ["packages/crypto/src/index.ts"],
+      "@shifoai/db": ["packages/db/src/index.ts"],
+      "@shifoai/schemas": ["packages/schemas/src/index.ts"],
+      "@shifoai/ui": ["packages/ui/src/index.ts"]
+    },
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "target": "ES2022",
+    "strict": true,
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "packages/**/*.ts",
+    "packages/**/*.tsx"
+  ],
+  "exclude": ["**/dist/**", "**/.next/**", "**/src/generated/**", "**/node_modules/**"]
+}
