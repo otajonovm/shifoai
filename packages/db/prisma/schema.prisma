@@ -27,6 +27,8 @@ enum AuditActorType {
   ai
   system
   support
+  /// Pilot / ops CLI (`pnpm admin`). Never used for patient-facing actors.
+  cli_admin
 
   @@map("audit_actor_type")
 }
@@ -118,6 +120,8 @@ enum NotificationDeliveryStatus {
 
 model Clinic {
   id                   String   @id @default(cuid())
+  /// Stable pilot slug for CLI/admin (unique). Never patient PII.
+  slug                 String   @unique
   name                 String
   doctorName           String   @map("doctor_name")
   phoneE164            String?  @map("phone_e164")

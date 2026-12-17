@@ -14,6 +14,9 @@ importers:
       dotenv:
         specifier: 18.0.10
         version: 18.0.10
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
       turbo:
         specifier: 2.11.17
         version: 2.11.17
@@ -335,9 +338,15 @@ importers:
       '@prisma/client':
         specifier: 7.10.1
         version: 7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3))(typescript@6.0.3)
+      ioredis:
+        specifier: 5.9.2
+        version: 5.9.2
       pg:
         specifier: 8.23.1
         version: 8.23.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@shifoai/config':
         specifier: workspace:*

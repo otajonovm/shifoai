@@ -152,6 +152,7 @@ async function main(): Promise<void> {
       where: { id: DEMO_CLINIC_ID },
       create: {
         id: DEMO_CLINIC_ID,
+        slug: "nur-dental",
         name: "Nur Dental",
         doctorName: "Dr. Aziz Karimov",
         phoneE164: "+998901234567",
@@ -160,6 +161,7 @@ async function main(): Promise<void> {
         timezone: "Asia/Tashkent",
       },
       update: {
+        slug: "nur-dental",
         name: "Nur Dental",
         doctorName: "Dr. Aziz Karimov",
         phoneE164: "+998901234567",

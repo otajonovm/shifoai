@@ -30,6 +30,7 @@ suite("conversations RLS + telegram idempotency helpers", () => {
         where: { id: CLINIC_B },
         create: {
           id: CLINIC_B,
+          slug: "rls-clinic-b",
           name: "RLS Clinic B",
           doctorName: "Dr. B",
           phoneE164: "+998901111111",
@@ -37,7 +38,7 @@ suite("conversations RLS + telegram idempotency helpers", () => {
           slotBufferMinutes: 5,
           timezone: "Asia/Tashkent",
         },
-        update: { name: "RLS Clinic B" },
+        update: { slug: "rls-clinic-b", name: "RLS Clinic B" },
       });
       await tx.message.deleteMany({ where: { clinicId: CLINIC_B } });
       await tx.conversation.deleteMany({ where: { clinicId: CLINIC_B } });

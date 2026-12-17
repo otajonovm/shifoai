@@ -53,6 +53,7 @@ it("stores clinic AI controls, settings fields, and append-only audit rows", () 
   const hours = modelBlock(schema, "WorkingHours");
   const audit = modelBlock(schema, "AuditLog");
   expect(clinic).toMatch(/doctorName\s+String/);
+  expect(clinic).toMatch(/slug\s+String\s+@unique/);
   expect(clinic).toMatch(/slotBufferMinutes\s+Int/);
   expect(clinic).toMatch(/timezone\s+String\s+@default\("Asia\/Tashkent"\)/);
   expect(clinic).toMatch(/aiEnabled\s+Boolean\s+@default\(true\)/);
@@ -66,7 +67,9 @@ it("stores clinic AI controls, settings fields, and append-only audit rows", () 
   expect(schema).toContain('@@map("working_hours")');
   expect(audit).toMatch(/actorType\s+AuditActorType/);
   expect(audit).not.toMatch(/updatedAt/);
-  expect(schema).toMatch(/enum AuditActorType \{[^}]*doctor[^}]*ai[^}]*system[^}]*support/);
+  expect(schema).toMatch(
+    /enum AuditActorType \{[^}]*doctor[^}]*ai[^}]*system[^}]*support[^}]*cli_admin/,
+  );
 });
 
 it("documents RLS and the shifo_admin role", () => {

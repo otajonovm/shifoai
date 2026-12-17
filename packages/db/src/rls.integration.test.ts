@@ -32,6 +32,7 @@ suite("RLS isolates clinics for shifo_app", () => {
         where: { id: CLINIC_B },
         create: {
           id: CLINIC_B,
+          slug: "rls-clinic-b",
           name: "RLS Clinic B",
           doctorName: "Dr. B",
           phoneE164: "+998901111111",
@@ -39,7 +40,7 @@ suite("RLS isolates clinics for shifo_app", () => {
           slotBufferMinutes: 5,
           timezone: "Asia/Tashkent",
         },
-        update: { name: "RLS Clinic B" },
+        update: { slug: "rls-clinic-b", name: "RLS Clinic B" },
       });
       await tx.service.deleteMany({ where: { clinicId: CLINIC_B, name: "Clinic B Secret" } });
       await tx.service.create({

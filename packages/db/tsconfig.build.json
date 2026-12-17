@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["dist", "src/**/*.test.ts", "src/seed.ts"]
+  "exclude": ["dist", "src/**/*.test.ts", "src/seed.ts", "src/admin/**"]
 }

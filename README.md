@@ -2,7 +2,7 @@
 
 AI administrator and slim CRM for clinics in Uzbekistan. The first beachhead is solo-practice dentists. One backend serves the doctor dashboard, Telegram patient chat, the doctor bot, and the Telegram Mini App. Later channels are Instagram, WhatsApp, and voice calls.
 
-This repository is the foundation scaffold. Production hosting is planned for UzCloud.
+Production hosting is planned for UzCloud. See [deploy/README.md](./deploy/README.md) for the VPS runbook.
 
 ## Layout
 
@@ -12,7 +12,7 @@ apps/
   api/        NestJS HTTP API, webhooks, and /health
   worker/     NestJS BullMQ worker (ai, channel-outbound, reminders, imports, stt)
 packages/
-  db/         Prisma schema and PostgreSQL client
+  db/         Prisma schema, PostgreSQL client, and `pnpm admin` CLI
   schemas/    Zod schemas and DTO types
   ui/         React primitives and ShifoAI tokens
   api-client/ Typed fetch client validated with @shifoai/schemas
@@ -20,51 +20,102 @@ packages/
   ai/         LLM, speech-to-text, and PII masking stubs
   crypto/     AES-256-GCM envelopes and HMAC blind indexes
   config/     Shared tsconfig, ESLint, and Vitest presets
+scripts/
+  admin-cli.ts  Root entry for pilot admin commands
 ```
 
 `AGENTS.md` is the rule list for tenancy, auth, and module boundaries.
 
-## Toolchain
-
-- pnpm workspaces and Turborepo
-- TypeScript 6.0.3 (strict). NestJS 12 and typescript-eslint 8 both accept this line; typescript-eslint does not yet accept TypeScript 7.
-- Next.js 16 and NestJS 12
-- Prisma ORM 7.10.1, the current stable release. Prisma 8 is still a release candidate.
-- Zod and Vitest
-
-## Scripts
+## Local development quickstart
 
 ```bash
 pnpm install
-pnpm dev
+docker compose up -d
+cp .env.example .env   # fill JWT/crypto keys locally if needed
+pnpm db:migrate
+pnpm db:seed
+pnpm --filter @shifoai/api dev   # :4000
+pnpm --filter @shifoai/web dev   # :3000
+```
+
+Or run the whole monorepo with `pnpm dev` (Turborepo).
+
+Checks:
+
+```bash
 pnpm build
 pnpm typecheck
 pnpm lint
 pnpm test
 pnpm depcheck
 pnpm db:validate
-pnpm db:push
-pnpm db:seed
 ```
 
-`pnpm db:validate` runs `prisma validate`. `pnpm db:push` syncs the Prisma schema. `pnpm db:seed` loads the Nur Dental demo cabinet (`doctor@shifoai.uz` / `Demo1234!`, local only). `pnpm depcheck` runs dependency-cruiser.
-
-## Local data stores
-
-```bash
-docker compose up -d
-```
-
-PostgreSQL is on `127.0.0.1:5432` and Redis is on `127.0.0.1:6379`. Copy `.env.example` to `.env` if you want the variables loaded for a local process. The example file has local defaults only. Leave encryption keys, JWT secrets, and Telegram tokens empty in git.
-
-The API listens on port 4000. The web app listens on port 3000.
+Demo cabinet (local only): `doctor@shifoai.uz` / `Demo1234!`
 
 - Login: `/login`
-- Doctor App Shell: `/` (Bugun), `/calendar`, `/patients`, `/chats`, `/settings`
+- Doctor App Shell: `/` (Bosh sahifa), `/calendar`, `/patients`, `/chats`, `/settings`
 - Telegram Mini App: `/tg`
 - Super Admin shell: `/admin` (`noindex, nofollow`)
 
-Phase 1 API routes live under `/api/v1/auth/*` and `/api/v1/clinic/*` (settings, services, working hours). The web app proxies `/api/*` to the Nest API.
+## Environment variables
+
+Copy `.env.example` → `.env`. Local defaults point at Docker Postgres/Redis. Leave secrets empty in git.
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Runtime app role (`shifo_app`, NOBYPASSRLS) |
+| `DIRECT_URL` | Owner/migrate/seed/admin CLI role |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_URL` | Auth lockout + BullMQ |
+| `JWT_ACCESS_SECRET` | Access JWT signing |
+| `DATA_ENCRYPTION_KEY` / `BLIND_INDEX_KEY` | Field crypto (32-byte base64) |
+| `WEB_ORIGIN` / `NEXT_PUBLIC_API_URL` / `API_INTERNAL_URL` | CORS + web→API proxy |
+| `GEMINI_API_KEY` | Google Gemini; without it the API uses a deterministic mock |
+| `GEMINI_MODEL` | Default `gemini-2.5-flash` |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BUSINESS_BOT_TOKEN` | Patient / Business bot |
+| `DOCTOR_BOT_TOKEN` / `TELEGRAM_DOCTOR_BOT_TOKEN` | Doctor notification bot |
+| `TELEGRAM_WEBHOOK_SECRET` | Webhook verification |
+
+## Pilot clinic onboarding (`pnpm admin`)
+
+Secure CLI for ops. **Never prints patient PII or chat bodies** (O'RQ-1125). Mutating commands append `AuditLog` with `actorType: cli_admin`.
+
+```bash
+# Create clinic + owner + default Uzbek services + Mon–Sat hours (Asia/Tashkent)
+pnpm admin create-clinic \
+  --slug my-clinic \
+  --name "My Dental" \
+  --owner-email doctor@example.uz \
+  --owner-name "Dr. Name" \
+  --phone "+998901234567" \
+  --password-env OWNER_PASSWORD
+
+# Or omit --password-env to generate a one-time password (printed once; change after login)
+
+pnpm admin list-clinics
+pnpm admin toggle-ai --slug my-clinic --enabled false
+pnpm admin set-limits --slug my-clinic --daily-ai-limit 200
+pnpm admin unlock-user --email doctor@example.uz
+pnpm admin link-telegram \
+  --slug my-clinic \
+  --doctor-chat-id 123456789 \
+  --business-connection-id biz_xxx \
+  --bot-username my_clinic_bot
+```
+
+Entry points: `scripts/admin-cli.ts` and `packages/db/src/admin/`. Passwords are Argon2id-hashed (same options as the API). Never hardcode secrets.
+
+## Production (UzCloud)
+
+See **[deploy/README.md](./deploy/README.md)** for Caddy + Docker Compose on an UzCloud VPS (Postgres 18, Redis, backups, env template).
+
+## Toolchain
+
+- pnpm workspaces and Turborepo
+- TypeScript 6.0.3 (strict)
+- Next.js 16 and NestJS 12
+- Prisma ORM 7.10.1
+- Zod and Vitest
 
 ## Auth model
 
@@ -81,7 +132,8 @@ Clinic users always have `clinicId`. Platform operators are rows in `platform_ad
 
 - `patients.phone_e164` is indexed and not unique.
 - Patient merges set `merged_into_id` and `merged_at`. Merged rows stay.
-- `audit_logs` is append-only. Actors are `doctor`, `ai`, `system`, or `support`.
+- `audit_logs` is append-only. Actors are `doctor`, `ai`, `system`, `support`, or `cli_admin`.
 - `ai_runs` has no prompt or message text.
+- Clinic `slug` is unique and used by the admin CLI (never patient PII).
 
 Row Level Security is described in `packages/db/prisma/sql/tenant_rls.sql`. The production `shifo_admin` role is described in `packages/db/prisma/sql/admin_role.sql`. Those files are reference SQL. They are not applied by `docker compose`.

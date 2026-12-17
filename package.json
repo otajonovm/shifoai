@@ -16,11 +16,13 @@
     "db:validate": "pnpm --filter @shifoai/db validate",
     "db:push": "pnpm --filter @shifoai/db push",
     "db:migrate": "pnpm --filter @shifoai/db migrate:deploy",
-    "db:seed": "pnpm --filter @shifoai/db seed"
+    "db:seed": "pnpm --filter @shifoai/db seed",
+    "admin": "tsx --env-file=.env scripts/admin-cli.ts"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.1",
     "dotenv": "18.0.10",
+    "tsx": "4.23.16",
     "turbo": "2.11.17",
     "typescript": "6.0.3"
   },

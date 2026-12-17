@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-export const auditActorTypeSchema = z.enum(["doctor", "ai", "system", "support"]);
+export const auditActorTypeSchema = z.enum([
+  "doctor",
+  "ai",
+  "system",
+  "support",
+  "cli_admin",
+]);
 export type AuditActorType = z.infer<typeof auditActorTypeSchema>;
 
 /** Prisma-backed appointment statuses (legacy DB enum). Prefer appointmentUiStatusSchema for UI/PR-2. */
