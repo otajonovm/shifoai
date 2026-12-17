@@ -8,7 +8,7 @@ export const colors = {
   background: "#FFFFFF",
   foreground: "#0F172A",
   muted: "#F8FAFC",
-  mutedForeground: "#64748B",
+  mutedForeground: "#475569",
   border: "#E2E8F0",
   input: "#CBD5E1",
   destructive: "#DC2626",

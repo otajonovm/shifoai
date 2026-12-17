@@ -17,7 +17,7 @@ import { useAuth } from "../../../lib/auth-context";
 const FILTERS: Array<{ id: ConversationListFilter; label: string }> = [
   { id: "ALL", label: "Barchasi" },
   { id: "HANDED_OFF", label: "Sizni kutmoqda" },
-  { id: "AI_ACTIVE", label: "AI boshqarmoqda" },
+  { id: "AI_ACTIVE", label: "AI faol" },
   { id: "RESOLVED", label: "Yopilgan" },
 ];
 

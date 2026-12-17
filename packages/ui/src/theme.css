@@ -8,7 +8,7 @@
   --background: #FFFFFF;
   --foreground: #0F172A;
   --muted: #F8FAFC;
-  --muted-foreground: #64748B;
+  --muted-foreground: #475569;
   --border: #E2E8F0;
   --input: #CBD5E1;
   --destructive: #DC2626;
@@ -2106,7 +2106,7 @@ textarea {
   flex: 0 0 auto;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
@@ -2154,10 +2154,16 @@ textarea {
   gap: 8px;
 }
 
+.shifo-chat-row-top span {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
 .shifo-chat-row p,
 .shifo-handoff-row p {
   margin: 0;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 0.86rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2203,7 +2209,7 @@ textarea {
 
 .shifo-thread-head p {
   margin: 2px 0 0;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 0.85rem;
 }
 
@@ -2228,7 +2234,7 @@ textarea {
 
 .shifo-thread-patient p {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .shifo-thread-banner {
@@ -2260,7 +2266,7 @@ textarea {
 
 .shifo-bubble-meta {
   font-size: 0.72rem;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 
 .shifo-bubble p {
@@ -2322,7 +2328,83 @@ textarea {
   border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
 }
 
+.shifo-settings-toggles {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.shifo-settings-toggles .shifo-switch {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.shifo-settings-toggles .shifo-switch > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shifo-ai-usage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.shifo-ai-usage-grid > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.shifo-ai-usage-grid strong {
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.shifo-delivery-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.shifo-delivery-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.shifo-delivery-row strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shifo-delivery-list p {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.shifo-settings-page .shifo-modal-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.shifo-settings-page .shifo-modal-actions > .shifo-button {
+  flex: none;
+  width: 100%;
+}
+
 @media (max-width: 900px) {
+  .shifo-ai-usage-grid {
+    grid-template-columns: 1fr;
+  }
+
   .shifo-chats {
     grid-template-columns: 1fr;
     min-height: calc(100vh - 140px);

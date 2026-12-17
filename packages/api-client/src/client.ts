@@ -9,6 +9,7 @@ import {
   authMeResponseSchema,
   authSessionSchema,
   availableSlotsResponseSchema,
+  aiUsageSummarySchema,
   clinicSettingsSchema,
   clinicSettingsUpdateSchema,
   conversationDetailSchema,
@@ -16,6 +17,9 @@ import {
   conversationSchema,
   healthResponseSchema,
   messageItemSchema,
+  notificationSettingsSchema,
+  notificationSettingsUpdateSchema,
+  notificationTestResponseSchema,
   sendDoctorReplySchema,
   simulateInboundMessageSchema,
   toggleHandoffSchema,
@@ -33,6 +37,7 @@ import {
   todayDashboardResponseSchema,
   workingHoursListSchema,
   workingHoursUpdateSchema,
+  type AiUsageSummary,
   type Appointment,
   type AppointmentCreate,
   type AppointmentListQuery,
@@ -53,6 +58,9 @@ import {
   type ConversationListResponse,
   type HealthResponse,
   type MessageItem,
+  type NotificationSettings,
+  type NotificationSettingsUpdate,
+  type NotificationTestResponse,
   type SendDoctorReply,
   type SimulateInboundMessage,
   type ToggleHandoff,
@@ -336,6 +344,30 @@ export class ApiClient {
   async simulateConversation(body: SimulateInboundMessage): Promise<ConversationDetail> {
     const payload = simulateInboundMessageSchema.parse(body);
     return this.request("POST", "/api/v1/conversations/simulate", conversationDetailSchema, payload);
+  }
+
+  async getNotificationSettings(): Promise<NotificationSettings> {
+    return this.request("GET", "/api/v1/settings/notifications", notificationSettingsSchema);
+  }
+
+  async updateNotificationSettings(
+    body: NotificationSettingsUpdate,
+  ): Promise<NotificationSettings> {
+    const payload = notificationSettingsUpdateSchema.parse(body);
+    return this.request(
+      "PATCH",
+      "/api/v1/settings/notifications",
+      notificationSettingsSchema,
+      payload,
+    );
+  }
+
+  async testNotificationSettings(): Promise<NotificationTestResponse> {
+    return this.request("POST", "/api/v1/settings/notifications/test", notificationTestResponseSchema);
+  }
+
+  async getAiUsage(): Promise<AiUsageSummary> {
+    return this.request("GET", "/api/v1/settings/ai-usage", aiUsageSummarySchema);
   }
 
   private async request<T>(

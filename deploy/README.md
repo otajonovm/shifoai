@@ -1,0 +1,74 @@
+# ShifoAI — UzCloud VPS deploy runbook
+
+Production stack: **Caddy** (HTTPS) → `web` + `api` + `worker` + **PostgreSQL 18** + **Redis**.
+
+## Prerequisites
+
+- Ubuntu 22.04/24.04 VPS in Uzbekistan (UzCloud)
+- Docker Engine + Compose plugin
+- DNS `A`/`AAAA` for `SHIFO_DOMAIN` pointing at the VPS
+
+## Bootstrap
+
+```bash
+sudo mkdir -p /opt/shifoai && sudo chown "$USER" /opt/shifoai
+cd /opt/shifoai
+git clone <your-repo-url> .
+cp deploy/.env.prod.example deploy/.env.prod
+# Fill DATABASE_URL, DIRECT_URL, JWT/crypto keys, DOCTOR_BOT_TOKEN, GEMINI_API_KEY, SHIFO_DOMAIN
+```
+
+Create secrets (never commit):
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+## First start
+
+```bash
+cd /opt/shifoai/deploy
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.prod.yml exec api \
+  pnpm --filter @shifoai/db migrate:deploy
+# Optional demo data (disable on real clinics):
+# docker compose -f docker-compose.prod.yml exec -e DIRECT_URL="$DIRECT_URL" api \
+#   pnpm --filter @shifoai/db seed
+```
+
+Health:
+
+- `https://$SHIFO_DOMAIN/health/live` — process up
+- `https://$SHIFO_DOMAIN/health/ready` — Postgres + Redis OK
+
+## Doctor bot
+
+1. Create a Telegram bot → put token in `DOCTOR_BOT_TOKEN`
+2. Message the bot, read `chat_id`, save in **Sozlamalar → Bildirishnomalar va AI**
+3. Toggle `Yangi qabul` / `Shifokorga uzatish` / `103` and use **Test xabar yuborish**
+
+Worker consumes BullMQ queue `doctor-notifications` with exponential backoff. Missing token/chat id marks deliveries `SKIPPED` (no crash).
+
+## Backups
+
+```bash
+sudo chmod +x /opt/shifoai/deploy/backup-postgres.sh
+# crontab -e
+15 2 * * * /opt/shifoai/deploy/backup-postgres.sh >> /var/log/shifoai-backup.log 2>&1
+```
+
+Optional: set `BACKUP_AGE_RECIPIENT` or `BACKUP_GPG_RECIPIENT` in `.env.prod`. Retention default is **14 days**.
+
+## Updates
+
+```bash
+cd /opt/shifoai
+git pull
+cd deploy
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.prod.yml exec api pnpm --filter @shifoai/db migrate:deploy
+```
+
+## Data residency (O'RQ-1125)
+
+Keep `ai_runs` free of raw patient PII — IDs, provider, model, tokens, latency, estimated USD, status only.

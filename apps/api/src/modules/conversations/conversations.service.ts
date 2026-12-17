@@ -8,8 +8,11 @@ import {
   buildUserTurn,
   DENTAL_ADMIN_SYSTEM_PROMPT,
   detectEmergency,
+  estimateCostUsd,
+  evaluateAiGuard,
   maskPii,
   preferLanguage,
+  startOfClinicDayUtc,
   type AiProvider,
   type AiToolCall,
 } from "@shifoai/ai";
@@ -33,6 +36,7 @@ import {
 import { PRISMA } from "../../common/prisma.module.js";
 import { AiService } from "../ai/ai.service.js";
 import { AppointmentsService } from "../appointments/appointments.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -138,6 +142,7 @@ export class ConversationsService {
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     ai: AiService,
     private readonly appointments: AppointmentsService,
+    private readonly notifications: NotificationsService,
   ) {
     this.channel = createTelegramBusinessAdapterFromEnv();
     this.llm = ai.llm;
@@ -309,13 +314,13 @@ export class ConversationsService {
     });
   }
 
-  handoff(
+  async handoff(
     clinicId: string,
     id: string,
     input: ToggleHandoff,
     actorId: string,
   ): Promise<ConversationListItem> {
-    return withClinic(this.prisma, clinicId, async (tx) => {
+    const updated = await withClinic(this.prisma, clinicId, async (tx) => {
       const conversation = await tx.conversation.findFirst({
         where: { id, clinicId },
         include: {
@@ -330,7 +335,7 @@ export class ConversationsService {
       if (!conversation) throw new NotFoundException();
 
       const now = new Date();
-      const updated = await tx.conversation.update({
+      const row = await tx.conversation.update({
         where: { id },
         data:
           input.mode === "HANDED_OFF"
@@ -366,8 +371,19 @@ export class ConversationsService {
         },
       });
 
-      return mapListItem(updated as ConversationRow);
+      return row as ConversationRow;
     });
+
+    if (input.mode === "HANDED_OFF") {
+      await this.notifications.enqueueDoctorAlert({
+        clinicId,
+        eventType: "HANDOFF_REQUESTED",
+        patientLabel: updated.patient?.fullName ?? updated.externalUserName,
+        detail: updated.handoffReason,
+      });
+    }
+
+    return mapListItem(updated);
   }
 
   async simulate(
@@ -568,6 +584,9 @@ export class ConversationsService {
 
     if (!saved) return;
 
+    const patientLabel =
+      saved.conversation.patient?.fullName ?? saved.conversation.externalUserName ?? "Bemor";
+
     if (saved.emergency.isEmergency) {
       const lang = preferLanguage(params.text);
       const reply =
@@ -585,6 +604,12 @@ export class ConversationsService {
           },
         });
       });
+      await this.notifications.enqueueDoctorAlert({
+        clinicId: params.clinicId,
+        eventType: "EMERGENCY_103",
+        patientLabel,
+        detail: saved.emergency.reason ?? "Favqulodda holat",
+      });
       return;
     }
 
@@ -592,29 +617,131 @@ export class ConversationsService {
       return;
     }
 
+    const guard = await withClinic(this.prisma, params.clinicId, async (tx) => {
+      const clinic = await tx.clinic.findFirstOrThrow({ where: { id: params.clinicId } });
+      const todayRunCount = await tx.aiRun.count({
+        where: {
+          clinicId: params.clinicId,
+          createdAt: { gte: startOfClinicDayUtc(saved.now, clinic.timezone || "Asia/Tashkent") },
+        },
+      });
+      return {
+        decision: evaluateAiGuard({
+          aiEnabled: clinic.aiEnabled,
+          dailyAiRunLimit: clinic.dailyAiRunLimit,
+          todayRunCount,
+        }),
+        clinicName: clinic.name,
+      };
+    });
+
+    if (!guard.decision.allowed) {
+      const blocked = guard.decision;
+      const reason =
+        blocked.reason === "AI_DISABLED"
+          ? "AI o'chirilgan — shifokorga uzatildi"
+          : "AI kunlik limiti — shifokorga uzatildi";
+      const reply =
+        preferLanguage(params.text) === "ru"
+          ? "Сейчас подключу врача — он скоро ответит."
+          : "Hozir shifokorga ulayman — u tez orada javob beradi.";
+      await withClinic(this.prisma, params.clinicId, async (tx) => {
+        await tx.aiRun.create({
+          data: {
+            clinicId: params.clinicId,
+            conversationId: saved.conversation.id,
+            kind: "conversation_turn",
+            provider: this.llm.provider,
+            model: this.llm.model,
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            estimatedCostUsd: 0,
+            latencyMs: 0,
+            status: "rate_limited",
+            errorCode: blocked.errorCode,
+          },
+        });
+        await this.persistAiReply(tx, params.clinicId, saved.conversation.id, reply, {
+          rateLimited: true,
+          errorCode: blocked.errorCode,
+        });
+        await tx.conversation.update({
+          where: { id: saved.conversation.id },
+          data: {
+            status: "handed_off",
+            handoffReason: reason,
+            handoffAt: saved.now,
+          },
+        });
+      });
+      await this.notifications.enqueueDoctorAlert({
+        clinicId: params.clinicId,
+        eventType: "HANDOFF_REQUESTED",
+        patientLabel,
+        detail: reason,
+      });
+      return;
+    }
+
     const knownNames = saved.conversation.patient?.fullName
       ? [saved.conversation.patient.fullName]
       : [];
     const { masked } = maskPii(params.text, knownNames);
-    const completion = await this.llm.complete({
-      messages: [
-        { role: "system", content: DENTAL_ADMIN_SYSTEM_PROMPT },
-        {
-          role: "user",
-          content: buildUserTurn({
-            maskedPatientText: masked,
-            clinicName: saved.clinicName,
-            doctorName: saved.doctorName,
-            within24h: within24h(saved.now, saved.now),
-          }),
-        },
-      ],
+    const startedAt = Date.now();
+    let completion;
+    let runStatus: "success" | "error" = "success";
+    let errorCode: string | null = null;
+    try {
+      completion = await this.llm.complete({
+        messages: [
+          { role: "system", content: DENTAL_ADMIN_SYSTEM_PROMPT },
+          {
+            role: "user",
+            content: buildUserTurn({
+              maskedPatientText: masked,
+              clinicName: saved.clinicName,
+              doctorName: saved.doctorName,
+              within24h: within24h(saved.now, saved.now),
+            }),
+          },
+        ],
+      });
+    } catch (error) {
+      runStatus = "error";
+      errorCode = error instanceof Error ? error.message.slice(0, 120) : "LLM_ERROR";
+      completion = {
+        text:
+          preferLanguage(params.text) === "ru"
+            ? "Техническая ошибка. Подключаю врача."
+            : "Texnik xato. Shifokorga ulayman.",
+        inputTokens: 0,
+        outputTokens: 0,
+        toolCalls: [
+          {
+            name: "handoff_to_doctor" as const,
+            arguments: { reason: "AI xatosi" },
+          },
+        ],
+      };
+    }
+    const latencyMs = Date.now() - startedAt;
+    const promptTokens = completion.inputTokens;
+    const completionTokens = completion.outputTokens;
+    const totalTokens = promptTokens + completionTokens;
+    const estimatedCostUsd = estimateCostUsd({
+      provider: this.llm.provider,
+      promptTokens,
+      completionTokens,
     });
 
     let replyText = completion.text.replace(/```json[\s\S]*?```/g, "").trim();
     const toolCalls = completion.toolCalls ?? [];
     let handoffReason: string | null = null;
     let linkedPatientId: string | null = null;
+    let booked: { whenLabel: string; detail: string } | null = null;
 
     for (const call of toolCalls) {
       const toolResult = await this.executeTool(params.clinicId, saved.conversation.id, call);
@@ -622,6 +749,7 @@ export class ConversationsService {
         handoffReason = toolResult.handoffReason ?? "AI shifokorga uzatdi";
       }
       if (toolResult.patientId) linkedPatientId = toolResult.patientId;
+      if (toolResult.booking) booked = toolResult.booking;
       if (toolResult.userVisibleNote) {
         replyText = `${replyText}\n\n${toolResult.userVisibleNote}`.trim();
       }
@@ -638,9 +766,19 @@ export class ConversationsService {
       await tx.aiRun.create({
         data: {
           clinicId: params.clinicId,
+          conversationId: saved.conversation.id,
           kind: "conversation_turn",
-          inputTokens: completion.inputTokens,
-          outputTokens: completion.outputTokens,
+          provider: this.llm.provider,
+          model: this.llm.model,
+          promptTokens,
+          completionTokens,
+          totalTokens,
+          inputTokens: promptTokens,
+          outputTokens: completionTokens,
+          estimatedCostUsd,
+          latencyMs,
+          status: runStatus,
+          errorCode,
           costUzs: 0,
         },
       });
@@ -661,6 +799,24 @@ export class ConversationsService {
         },
       });
     });
+
+    if (booked) {
+      await this.notifications.enqueueDoctorAlert({
+        clinicId: params.clinicId,
+        eventType: "NEW_AI_BOOKING",
+        patientLabel,
+        whenLabel: booked.whenLabel,
+        detail: booked.detail,
+      });
+    }
+    if (handoffReason) {
+      await this.notifications.enqueueDoctorAlert({
+        clinicId: params.clinicId,
+        eventType: "HANDOFF_REQUESTED",
+        patientLabel,
+        detail: handoffReason,
+      });
+    }
 
     if (
       params.channel === "telegram_business" &&
@@ -713,6 +869,7 @@ export class ConversationsService {
     handoff?: boolean;
     handoffReason?: string;
     patientId?: string;
+    booking?: { whenLabel: string; detail: string };
   }> {
     if (call.name === "handoff_to_doctor") {
       return {
@@ -791,6 +948,10 @@ export class ConversationsService {
         return {
           patientId: patient.id,
           userVisibleNote: `Qabul yozildi: ${appt.startAt}`,
+          booking: {
+            whenLabel: appt.startAt,
+            detail: appt.serviceName ?? "Qabul",
+          },
         };
       } catch (error) {
         if (error instanceof ConflictException) {

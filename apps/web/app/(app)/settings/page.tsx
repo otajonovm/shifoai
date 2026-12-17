@@ -54,7 +54,11 @@ export default function SettingsPage() {
         <div className="shifo-settings-col">
           <ListGroup title="AI va xabarlar">
             <ListItem>
-              <ListRow icon={Bot} label="AI yordamchi sozlamalari" value={SOON} disabled />
+              <ListRow
+                icon={Bot}
+                label="Bildirishnomalar va AI"
+                href="/settings/notifications"
+              />
             </ListItem>
           </ListGroup>
 

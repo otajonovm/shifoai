@@ -20,6 +20,7 @@ export interface LlmCompletion {
 
 export interface AiProvider {
   readonly provider: string;
+  readonly model: string;
   complete(request: LlmCompletionRequest): Promise<LlmCompletion>;
 }
 
@@ -43,6 +44,7 @@ export interface SttAdapter {
 
 export class UnconfiguredLlmAdapter implements LlmAdapter {
   readonly provider = "unconfigured";
+  readonly model = "unconfigured";
 
   complete(_request: LlmCompletionRequest): Promise<LlmCompletion> {
     return Promise.reject(new Error("LLM adapter is not configured"));
@@ -60,6 +62,7 @@ export class UnconfiguredSttAdapter implements SttAdapter {
 /** Deterministic offline provider for CI / unit tests / missing GEMINI_API_KEY. */
 export class MockAiProvider implements AiProvider {
   readonly provider = "mock";
+  readonly model = "mock";
 
   complete(request: LlmCompletionRequest): Promise<LlmCompletion> {
     const lastUser = [...request.messages].reverse().find((m) => m.role === "user")?.content ?? "";
@@ -106,11 +109,14 @@ export class MockAiProvider implements AiProvider {
 
 export class GeminiAiProvider implements AiProvider {
   readonly provider = "gemini";
+  readonly model: string;
 
   constructor(
     private readonly apiKey: string,
-    private readonly model = process.env["GEMINI_MODEL"] || "gemini-2.5-flash",
-  ) {}
+    model = process.env["GEMINI_MODEL"] || "gemini-2.5-flash",
+  ) {
+    this.model = model;
+  }
 
   async complete(request: LlmCompletionRequest): Promise<LlmCompletion> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;

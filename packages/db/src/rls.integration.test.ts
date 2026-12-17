@@ -166,4 +166,60 @@ suite("RLS isolates clinics for shifo_app", () => {
     );
     expect(active).toBe(0);
   });
+
+  it("isolates ai_runs and notification_deliveries by clinic", async () => {
+    const runId = `airun_rls_${randomUUID().slice(0, 8)}`;
+    const deliveryId = `ndel_rls_${randomUUID().slice(0, 8)}`;
+
+    await withClinic(owner, CLINIC_B, async (tx) => {
+      await tx.aiRun.create({
+        data: {
+          id: runId,
+          clinicId: CLINIC_B,
+          kind: "conversation_turn",
+          provider: "mock",
+          model: "mock",
+          promptTokens: 1,
+          completionTokens: 1,
+          totalTokens: 2,
+          estimatedCostUsd: 0,
+          latencyMs: 1,
+          status: "success",
+        },
+      });
+      await tx.notificationDelivery.create({
+        data: {
+          id: deliveryId,
+          clinicId: CLINIC_B,
+          eventType: "handoff_requested",
+          channel: "DOCTOR_TELEGRAM",
+          payloadSummary: "RLS secret",
+          status: "queued",
+        },
+      });
+    });
+
+    const leakedRuns = await withClinic(app, CLINIC_A, async (tx) =>
+      tx.aiRun.findMany({ where: { id: runId } }),
+    );
+    const leakedDeliveries = await withClinic(app, CLINIC_A, async (tx) =>
+      tx.notificationDelivery.findMany({ where: { id: deliveryId } }),
+    );
+    expect(leakedRuns).toEqual([]);
+    expect(leakedDeliveries).toEqual([]);
+
+    const visibleRuns = await withClinic(app, CLINIC_B, async (tx) =>
+      tx.aiRun.findMany({ where: { id: runId } }),
+    );
+    const visibleDeliveries = await withClinic(app, CLINIC_B, async (tx) =>
+      tx.notificationDelivery.findMany({ where: { id: deliveryId } }),
+    );
+    expect(visibleRuns).toHaveLength(1);
+    expect(visibleDeliveries).toHaveLength(1);
+
+    await withClinic(owner, CLINIC_B, async (tx) => {
+      await tx.notificationDelivery.deleteMany({ where: { id: deliveryId } });
+      await tx.aiRun.deleteMany({ where: { id: runId } });
+    });
+  });
 });

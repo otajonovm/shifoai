@@ -131,6 +131,37 @@ export const healthResponseSchema = z.strictObject({
 });
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 
+export const healthLiveResponseSchema = z.strictObject({
+  status: z.literal("ok"),
+});
+export type HealthLiveResponse = z.infer<typeof healthLiveResponseSchema>;
+
+export const healthReadyResponseSchema = z.strictObject({
+  status: z.enum(["ok", "degraded"]),
+  checks: z.strictObject({
+    database: z.boolean(),
+    redis: z.boolean(),
+  }),
+});
+export type HealthReadyResponse = z.infer<typeof healthReadyResponseSchema>;
+
+export {
+  aiUsageSummarySchema,
+  notificationDeliverySchema,
+  notificationEventTypeSchema,
+  notificationSettingsSchema,
+  notificationSettingsUpdateSchema,
+  notificationTestResponseSchema,
+} from "./notifications.js";
+export type {
+  AiUsageSummary,
+  NotificationDelivery,
+  NotificationEventType,
+  NotificationSettings,
+  NotificationSettingsUpdate,
+  NotificationTestResponse,
+} from "./notifications.js";
+
 export const webhookAckSchema = z.strictObject({
   accepted: z.literal(true),
 });

@@ -1,6 +1,11 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { HealthController } from "./health.controller.js";
 
 it("reports the API as healthy", () => {
-  expect(new HealthController().health()).toEqual({ status: "ok", service: "api" });
+  const prisma = { $queryRaw: vi.fn() };
+  expect(new HealthController(prisma as never).health()).toEqual({
+    status: "ok",
+    service: "api",
+  });
+  expect(new HealthController(prisma as never).live()).toEqual({ status: "ok" });
 });

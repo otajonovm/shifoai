@@ -1,4 +1,23 @@
 export {
+  estimateCostUsd,
+  GEMINI_FLASH_PRICING,
+} from "./cost.js";
+export {
+  formatDoctorAlert,
+  type DoctorAlertEvent,
+} from "./doctor-alert.js";
+export {
+  doctorBotTokenFromEnv,
+  sendDoctorTelegramMessage,
+  type DoctorTelegramSendResult,
+} from "./doctor-telegram.js";
+export {
+  evaluateAiGuard,
+  startOfClinicDayUtc,
+  type AiGuardBlockReason,
+  type AiGuardDecision,
+} from "./guardrails.js";
+export {
   detectEmergency,
   preferLanguage,
   type EmergencyDetection,

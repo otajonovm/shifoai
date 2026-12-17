@@ -26,6 +26,8 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix("api/v1", {
     exclude: [
       { path: "health", method: RequestMethod.GET },
+      { path: "health/live", method: RequestMethod.GET },
+      { path: "health/ready", method: RequestMethod.GET },
       { path: "webhooks/:channel", method: RequestMethod.POST },
       { path: "webhooks/telegram", method: RequestMethod.POST },
       { path: "webhooks/telegram/:clinicSlug", method: RequestMethod.POST },

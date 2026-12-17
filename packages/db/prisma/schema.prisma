@@ -91,40 +91,72 @@ enum AppointmentStatus {
   @@map("appointment_status")
 }
 
-model Clinic {
-  id                String   @id @default(cuid())
-  name              String
-  doctorName        String   @map("doctor_name")
-  phoneE164         String?  @map("phone_e164")
-  address           String?
-  /// Buffer minutes between appointment slots.
-  slotBufferMinutes Int      @default(5) @map("slot_buffer_minutes")
-  timezone          String   @default("Asia/Tashkent")
-  aiEnabled         Boolean  @default(true) @map("ai_enabled")
-  dailyAiLimitUzs   Int?     @map("daily_ai_limit_uzs")
-  featureFlags      Json     @default("{}") @map("feature_flags")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+enum AiRunStatus {
+  success
+  error
+  rate_limited
 
-  branches           Branch[]
-  users              User[]
-  services           Service[]
-  workingHours       WorkingHours[]
-  patients           Patient[]
-  patientNotes       PatientNote[]
-  appointments       Appointment[]
-  channelAccounts     ChannelAccount[]
-  channelIdentities   ChannelIdentity[]
-  channelConnections  ChannelConnection[]
-  conversations       Conversation[]
-  messages            Message[]
-  drafts              PatientDraft[]
-  importRows          ImportRow[]
-  outboxEvents        OutboxEvent[]
-  aiRuns              AiRun[]
-  auditLogs           AuditLog[]
-  refreshTokens       RefreshToken[]
-  telegramLinkTokens  TelegramLinkToken[]
+  @@map("ai_run_status")
+}
+
+enum NotificationEventType {
+  new_ai_booking
+  handoff_requested
+  emergency_103
+
+  @@map("notification_event_type")
+}
+
+enum NotificationDeliveryStatus {
+  queued
+  sent
+  failed
+  skipped
+
+  @@map("notification_delivery_status")
+}
+
+model Clinic {
+  id                   String   @id @default(cuid())
+  name                 String
+  doctorName           String   @map("doctor_name")
+  phoneE164            String?  @map("phone_e164")
+  address              String?
+  /// Buffer minutes between appointment slots.
+  slotBufferMinutes    Int      @default(5) @map("slot_buffer_minutes")
+  timezone             String   @default("Asia/Tashkent")
+  aiEnabled            Boolean  @default(true) @map("ai_enabled")
+  /// Legacy UZS budget cap (optional). Prefer dailyAiRunLimit for PR-4.
+  dailyAiLimitUzs      Int?     @map("daily_ai_limit_uzs")
+  dailyAiRunLimit      Int      @default(500) @map("daily_ai_run_limit")
+  doctorTelegramChatId String?  @map("doctor_telegram_chat_id")
+  notifyOnBooking      Boolean  @default(true) @map("notify_on_booking")
+  notifyOnHandoff      Boolean  @default(true) @map("notify_on_handoff")
+  notifyOnEmergency    Boolean  @default(true) @map("notify_on_emergency")
+  featureFlags         Json     @default("{}") @map("feature_flags")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  branches              Branch[]
+  users                 User[]
+  services              Service[]
+  workingHours          WorkingHours[]
+  patients              Patient[]
+  patientNotes          PatientNote[]
+  appointments          Appointment[]
+  channelAccounts       ChannelAccount[]
+  channelIdentities     ChannelIdentity[]
+  channelConnections    ChannelConnection[]
+  conversations         Conversation[]
+  messages              Message[]
+  drafts                PatientDraft[]
+  importRows            ImportRow[]
+  outboxEvents          OutboxEvent[]
+  aiRuns                AiRun[]
+  notificationDeliveries NotificationDelivery[]
+  auditLogs             AuditLog[]
+  refreshTokens         RefreshToken[]
+  telegramLinkTokens    TelegramLinkToken[]
 
   @@map("clinics")
 }
@@ -441,6 +473,7 @@ model Conversation {
   updatedAt                   DateTime             @updatedAt @map("updated_at")
 
   messages Message[]
+  aiRuns   AiRun[]
 
   @@unique([clinicId, channel, externalChatId])
   @@index([clinicId, status])
@@ -515,19 +548,52 @@ model OutboxEvent {
   @@map("outbox_events")
 }
 
-/// Aggregate model usage. No prompt, transcript, or message body.
+/// Aggregate model usage. No prompt, transcript, or message body / PII.
 model AiRun {
-  id           String   @id @default(cuid())
-  clinicId     String   @map("clinic_id")
-  clinic       Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
-  kind         String
-  inputTokens  Int      @default(0) @map("input_tokens")
-  outputTokens Int      @default(0) @map("output_tokens")
-  costUzs      Int      @default(0) @map("cost_uzs")
-  createdAt    DateTime @default(now()) @map("created_at")
+  id                 String      @id @default(cuid())
+  clinicId           String      @map("clinic_id")
+  clinic             Clinic      @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  conversationId     String?     @map("conversation_id")
+  conversation       Conversation? @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  /// Legacy kind label (e.g. conversation_turn).
+  kind               String      @default("conversation_turn")
+  provider           String      @default("mock")
+  model              String      @default("mock")
+  promptTokens       Int         @default(0) @map("prompt_tokens")
+  completionTokens   Int         @default(0) @map("completion_tokens")
+  totalTokens        Int         @default(0) @map("total_tokens")
+  /// Kept for older rows; prefer estimatedCostUsd.
+  inputTokens        Int         @default(0) @map("input_tokens")
+  outputTokens       Int         @default(0) @map("output_tokens")
+  costUzs            Int         @default(0) @map("cost_uzs")
+  estimatedCostUsd   Decimal     @default(0) @map("estimated_cost_usd") @db.Decimal(12, 6)
+  latencyMs          Int         @default(0) @map("latency_ms")
+  status             AiRunStatus @default(success)
+  errorCode          String?     @map("error_code")
+  createdAt          DateTime    @default(now()) @map("created_at")
 
   @@index([clinicId, createdAt])
+  @@index([clinicId, status])
   @@map("ai_runs")
+}
+
+model NotificationDelivery {
+  id             String                     @id @default(cuid())
+  clinicId       String                     @map("clinic_id")
+  clinic         Clinic                     @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  eventType      NotificationEventType      @map("event_type")
+  channel        String                     @default("doctor_telegram")
+  recipientId    String?                    @map("recipient_id")
+  payloadSummary String                     @map("payload_summary")
+  status         NotificationDeliveryStatus @default(queued)
+  attempts       Int                        @default(0)
+  lastError      String?                    @map("last_error")
+  createdAt      DateTime                   @default(now()) @map("created_at")
+  sentAt         DateTime?                  @map("sent_at")
+
+  @@index([clinicId, createdAt])
+  @@index([clinicId, status])
+  @@map("notification_deliveries")
 }
 
 /// Append-only. Do not update or delete rows.

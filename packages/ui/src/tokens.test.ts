@@ -17,7 +17,7 @@ it("keeps the ShifoAI palette and Latin locale", () => {
   expect(colors.accentTint).toBe("#E3F5EA");
   expect(colors.accentFg).toBe("#052E16");
   expect(colors.muted).toBe("#F8FAFC");
-  expect(colors.mutedForeground).toBe("#64748B");
+  expect(colors.mutedForeground).toBe("#475569");
   expect(colors.border).toBe("#E2E8F0");
   expect(colors.input).toBe("#CBD5E1");
   expect(colors.destructive).toBe("#DC2626");
@@ -36,7 +36,7 @@ it("exposes the design tokens as CSS variables on :root", () => {
     "--background": "#FFFFFF",
     "--foreground": "#0F172A",
     "--muted": "#F8FAFC",
-    "--muted-foreground": "#64748B",
+    "--muted-foreground": "#475569",
     "--border": "#E2E8F0",
     "--input": "#CBD5E1",
     "--destructive": "#DC2626",

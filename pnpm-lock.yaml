@@ -23,6 +23,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@nestjs/bullmq':
+        specifier: 12.0.2
+        version: 12.0.2(@nestjs/common@12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.2)(bullmq@6.7.15(ioredis@5.9.2)(pg@8.23.1))
       '@nestjs/common':
         specifier: 12.7.2
         version: 12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -50,6 +53,9 @@ importers:
       '@shifoai/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
+      bullmq:
+        specifier: 6.7.15
+        version: 6.7.15(ioredis@5.9.2)(pg@8.23.1)
       cookie:
         specifier: 1.1.1
         version: 1.1.1

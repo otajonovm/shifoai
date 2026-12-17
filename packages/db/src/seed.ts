@@ -245,6 +245,8 @@ async function main(): Promise<void> {
       });
     }
 
+    await tx.notificationDelivery.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
+    await tx.aiRun.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
     await tx.message.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
     await tx.conversation.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
     await tx.channelConnection.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
@@ -673,6 +675,102 @@ async function main(): Promise<void> {
         });
       }
     }
+
+    await tx.aiRun.createMany({
+      data: [
+        {
+          id: "airun01ok",
+          clinicId: DEMO_CLINIC_ID,
+          conversationId: "conv01booking",
+          kind: "conversation_turn",
+          provider: "gemini",
+          model: "gemini-2.5-flash",
+          promptTokens: 420,
+          completionTokens: 180,
+          totalTokens: 600,
+          inputTokens: 420,
+          outputTokens: 180,
+          estimatedCostUsd: 0.000171,
+          latencyMs: 890,
+          status: "success",
+          createdAt: minutesAgo(40),
+        },
+        {
+          id: "airun02ok",
+          clinicId: DEMO_CLINIC_ID,
+          conversationId: "conv05demo",
+          kind: "conversation_turn",
+          provider: "mock",
+          model: "mock",
+          promptTokens: 30,
+          completionTokens: 20,
+          totalTokens: 50,
+          inputTokens: 30,
+          outputTokens: 20,
+          estimatedCostUsd: 0,
+          latencyMs: 12,
+          status: "success",
+          createdAt: minutesAgo(4),
+        },
+        {
+          id: "airun03limit",
+          clinicId: DEMO_CLINIC_ID,
+          conversationId: "conv02handoff",
+          kind: "conversation_turn",
+          provider: "gemini",
+          model: "gemini-2.5-flash",
+          promptTokens: 0,
+          completionTokens: 0,
+          totalTokens: 0,
+          estimatedCostUsd: 0,
+          latencyMs: 0,
+          status: "rate_limited",
+          errorCode: "DAILY_AI_RUN_LIMIT",
+          createdAt: minutesAgo(90),
+        },
+      ],
+    });
+
+    await tx.notificationDelivery.createMany({
+      data: [
+        {
+          id: "ndel01book",
+          clinicId: DEMO_CLINIC_ID,
+          eventType: "new_ai_booking",
+          channel: "DOCTOR_TELEGRAM",
+          recipientId: null,
+          payloadSummary: "✅ AI yangi qabul yozdi",
+          status: "skipped",
+          attempts: 1,
+          lastError: "DOCTOR_BOT_TOKEN not configured",
+          createdAt: minutesAgo(35),
+        },
+        {
+          id: "ndel02hand",
+          clinicId: DEMO_CLINIC_ID,
+          eventType: "handoff_requested",
+          channel: "DOCTOR_TELEGRAM",
+          recipientId: null,
+          payloadSummary: "✋ Sizni kutmoqda",
+          status: "skipped",
+          attempts: 1,
+          lastError: "DOCTOR_BOT_TOKEN not configured",
+          createdAt: minutesAgo(20),
+        },
+        {
+          id: "ndel03103",
+          clinicId: DEMO_CLINIC_ID,
+          eventType: "emergency_103",
+          channel: "DOCTOR_TELEGRAM",
+          recipientId: null,
+          payloadSummary: "🚨 103 — shoshilinch holat",
+          status: "skipped",
+          attempts: 1,
+          lastError: "DOCTOR_BOT_TOKEN not configured",
+          createdAt: minutesAgo(11),
+        },
+      ],
+    });
   });
 
   await prisma.$disconnect();

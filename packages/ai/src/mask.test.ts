@@ -6,8 +6,13 @@ import {
   UnconfiguredSttAdapter,
   createAiProviderFromEnv,
   detectEmergency,
+  doctorBotTokenFromEnv,
+  estimateCostUsd,
+  evaluateAiGuard,
+  formatDoctorAlert,
   maskPii,
   parseToolCallsFromModelText,
+  sendDoctorTelegramMessage,
   unmaskPii,
 } from "./index.js";
 
@@ -70,5 +75,64 @@ describe("unconfigured adapters", () => {
     await expect(stt.transcribe({ audio: new Uint8Array(), mimeType: "audio/ogg" })).rejects.toThrow(
       "STT adapter is not configured",
     );
+  });
+});
+
+describe("cost estimator + doctor alerts", () => {
+  it("estimates Gemini USD cost and zeros mock", () => {
+    expect(estimateCostUsd({ provider: "mock", promptTokens: 1000, completionTokens: 500 })).toBe(0);
+    const cost = estimateCostUsd({
+      provider: "gemini",
+      promptTokens: 1_000_000,
+      completionTokens: 1_000_000,
+    });
+    expect(cost).toBeGreaterThan(0.5);
+  });
+
+  it("formats emergency and booking alerts in Uzbek", () => {
+    expect(
+      formatDoctorAlert({
+        eventType: "EMERGENCY_103",
+        clinicName: "Nur Dental",
+        patientLabel: "Aziz",
+        detail: "nafas",
+      }),
+    ).toMatch(/103/);
+    expect(
+      formatDoctorAlert({
+        eventType: "NEW_AI_BOOKING",
+        clinicName: "Nur Dental",
+        patientLabel: "Dilnoza",
+        whenLabel: "18-dek 10:00",
+        detail: "Plomba",
+      }),
+    ).toMatch(/qabul/);
+  });
+
+  it("enforces kill-switch and daily run limit", () => {
+    expect(evaluateAiGuard({ aiEnabled: false, dailyAiRunLimit: 500, todayRunCount: 0 })).toEqual({
+      allowed: false,
+      reason: "AI_DISABLED",
+      errorCode: "AI_DISABLED",
+    });
+    expect(evaluateAiGuard({ aiEnabled: true, dailyAiRunLimit: 2, todayRunCount: 2 })).toEqual({
+      allowed: false,
+      reason: "DAILY_LIMIT",
+      errorCode: "DAILY_AI_RUN_LIMIT",
+    });
+    expect(evaluateAiGuard({ aiEnabled: true, dailyAiRunLimit: 2, todayRunCount: 1 }).allowed).toBe(
+      true,
+    );
+  });
+
+  it("skips doctor telegram when token or chat id is missing", async () => {
+    expect(doctorBotTokenFromEnv({})).toBeNull();
+    expect(doctorBotTokenFromEnv({ DOCTOR_BOT_TOKEN: "tok" })).toBe("tok");
+    const skipped = await sendDoctorTelegramMessage({
+      token: null,
+      chatId: "1",
+      text: "test",
+    });
+    expect(skipped.status).toBe("skipped");
   });
 });

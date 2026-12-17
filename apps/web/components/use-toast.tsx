@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Alert } from "@shifoai/ui";
 
-type ToastTone = "success" | "danger";
+type ToastTone = "success" | "danger" | "info";
 
 export function useToast(): {
   show: (tone: ToastTone, text: string) => void;
