@@ -1,11 +1,21 @@
 import type { ReactNode } from "react";
 
+export type BadgeTone =
+  | "neutral"
+  | "success"
+  | "warning"
+  | "yangi"
+  | "tasdiqlangan"
+  | "kutilmoqda"
+  | "kelmadi"
+  | "bekor";
+
 export function Badge({
   children,
   tone = "neutral",
 }: {
   children: ReactNode;
-  tone?: "neutral" | "success" | "warning";
+  tone?: BadgeTone;
 }) {
   return <span className={`shifo-badge shifo-badge-${tone}`}>{children}</span>;
 }

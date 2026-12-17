@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Button } from "./button.js";
 
 export function Modal({
   open,
@@ -24,11 +23,27 @@ export function Modal({
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
-          <h2 style={{ margin: 0 }}>{title}</h2>
-          <Button type="button" variant="ghost" onClick={onClose} aria-label="Yopish">
-            Yopish
-          </Button>
+        <div className="shifo-modal-head">
+          <h2>{title}</h2>
+          <button
+            type="button"
+            className="shifo-icon-button"
+            onClick={onClose}
+            aria-label="Yopish"
+          >
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
         </div>
         {children}
       </div>

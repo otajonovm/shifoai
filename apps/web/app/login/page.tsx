@@ -2,8 +2,10 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import { Alert, Button, Field, Input } from "@shifoai/ui";
 import { ApiError } from "@shifoai/api-client";
+import { BrandLogo } from "../../components/brand-logo";
 import { useAuth } from "../../lib/auth-context";
 
 export default function LoginPage() {
@@ -17,6 +19,7 @@ export default function LoginPage() {
   }>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (!loading && user) {
@@ -58,10 +61,7 @@ export default function LoginPage() {
   return (
     <div className="shifo-login-page">
       <div className="shifo-login-card">
-        <div className="shifo-brand" style={{ padding: 0 }}>
-          <span className="shifo-mark" aria-hidden="true" />
-          <p className="shifo-wordmark">ShifoAI</p>
-        </div>
+        <BrandLogo markSize={72} className="shifo-login-brand" />
         <h1>Kabinetga kirish</h1>
         <p>Yakka stomatolog kabineti uchun shifokor paneli.</p>
         <form className="shifo-stack" onSubmit={onSubmit} noValidate>
@@ -75,17 +75,32 @@ export default function LoginPage() {
             />
           </Field>
           <Field label="Parol" error={fieldErrors.password}>
-            <Input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              error={Boolean(fieldErrors.password)}
-              onChange={(event) => setPassword(event.target.value)}
-            />
+            <div className="shifo-password">
+              <Input
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                error={Boolean(fieldErrors.password)}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <button
+                type="button"
+                className="shifo-password-toggle"
+                aria-label={showPassword ? "Parolni yashirish" : "Parolni ko'rsatish"}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((value) => !value)}
+              >
+                {showPassword ? (
+                  <EyeOff size={24} strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Eye size={24} strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </Field>
           {error ? <Alert tone="danger">{error}</Alert> : null}
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" className="shifo-button-block shifo-button-lg" disabled={submitting}>
             {submitting ? "Kirilmoqda…" : "Kirish"}
           </Button>
         </form>

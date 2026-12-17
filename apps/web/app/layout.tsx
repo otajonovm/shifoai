@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Inter } from "next/font/google";
 import "@shifoai/ui/theme.css";
 
-const sans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
+const sans = Inter({
+  subsets: ["latin", "cyrillic"],
   variable: "--font-sans",
   display: "swap",
 });
