@@ -11,6 +11,10 @@ export default function LoginPage() {
   const { login, user, loading } = useAuth();
   const [identifier, setIdentifier] = useState("doctor@shifoai.uz");
   const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    identifier?: string;
+    password?: string;
+  }>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -23,6 +27,19 @@ export default function LoginPage() {
   async function onSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setError(null);
+    const nextErrors: { identifier?: string; password?: string } = {};
+    if (!identifier.trim()) {
+      nextErrors.identifier = "Email yoki telefonni kiriting.";
+    }
+    if (!password) {
+      nextErrors.password = "Parolni kiriting.";
+    } else if (password.length < 8) {
+      nextErrors.password = "Parol kamida 8 ta belgidan iborat bo'lishi kerak.";
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     try {
       await login(identifier.trim(), password);
@@ -47,25 +64,24 @@ export default function LoginPage() {
         </div>
         <h1>Kabinetga kirish</h1>
         <p>Yakka stomatolog kabineti uchun shifokor paneli.</p>
-        <form className="shifo-stack" onSubmit={onSubmit}>
-          <Field label="Email yoki telefon">
+        <form className="shifo-stack" onSubmit={onSubmit} noValidate>
+          <Field label="Email yoki telefon" error={fieldErrors.identifier}>
             <Input
               name="identifier"
               autoComplete="username"
               value={identifier}
+              error={Boolean(fieldErrors.identifier)}
               onChange={(event) => setIdentifier(event.target.value)}
-              required
             />
           </Field>
-          <Field label="Parol">
+          <Field label="Parol" error={fieldErrors.password}>
             <Input
               name="password"
               type="password"
               autoComplete="current-password"
               value={password}
+              error={Boolean(fieldErrors.password)}
               onChange={(event) => setPassword(event.target.value)}
-              required
-              minLength={8}
             />
           </Field>
           {error ? <Alert tone="danger">{error}</Alert> : null}

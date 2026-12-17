@@ -2,21 +2,12 @@
 
 import { Card } from "@shifoai/ui";
 import { AppShell } from "../../components/app-shell";
-
-function todayLabel(): string {
-  return new Intl.DateTimeFormat("uz-Latn", {
-    timeZone: "Asia/Tashkent",
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  }).format(new Date());
-}
+import { formatTashkentDate } from "../../lib/date-uz";
 
 export default function TodayPage() {
   return (
     <AppShell title="Bugun">
-      <p style={{ marginTop: 0, color: "var(--shifo-muted)" }}>{todayLabel()} · Toshkent vaqti</p>
+      <p style={{ marginTop: 0, color: "var(--shifo-muted)" }}>{formatTashkentDate()}</p>
       <section className="shifo-grid" aria-label="Tezkor ko'rsatkichlar">
         <Card className="shifo-kpi">
           <span>Bugungi qabullar</span>

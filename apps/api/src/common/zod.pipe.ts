@@ -1,7 +1,11 @@
 import { BadRequestException, PipeTransform } from "@nestjs/common";
 
 interface ZodLikeSchema<T> {
-  safeParse(value: unknown): { success: true; data: T } | { success: false };
+  safeParse(
+    value: unknown,
+  ):
+    | { success: true; data: T }
+    | { success: false; error: { issues: Array<{ message: string }> } };
 }
 
 export class ZodPipe<T> implements PipeTransform<unknown, T> {
@@ -10,7 +14,8 @@ export class ZodPipe<T> implements PipeTransform<unknown, T> {
   transform(value: unknown): T {
     const result = this.schema.safeParse(value);
     if (!result.success) {
-      throw new BadRequestException("Validation failed");
+      const message = result.error.issues[0]?.message ?? "Validation failed";
+      throw new BadRequestException(message);
     }
     return result.data;
   }

@@ -202,11 +202,36 @@ textarea {
 }
 
 .shifo-alert {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--shifo-line);
+}
+
+.shifo-alert-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.shifo-alert-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.shifo-alert-close:hover {
+  background: rgba(15, 23, 42, 0.06);
 }
 
 .shifo-alert-info {
@@ -317,9 +342,14 @@ textarea {
   min-height: 100vh;
   display: grid;
   grid-template-columns: 260px 1fr;
+  align-items: start;
 }
 
 .shifo-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -405,6 +435,108 @@ textarea {
 
 .shifo-content {
   padding: 24px;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.shifo-settings {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.shifo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shifo-tab {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--shifo-line);
+  border-radius: 10px;
+  background: var(--shifo-surface);
+  color: var(--shifo-muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shifo-tab-active,
+.shifo-tab:hover {
+  border-color: color-mix(in srgb, var(--shifo-primary) 35%, var(--shifo-line));
+  color: var(--shifo-primary);
+  background: #eef4fb;
+}
+
+.shifo-service-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.shifo-service-cards {
+  display: none;
+}
+
+.shifo-service-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--shifo-line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.shifo-service-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.shifo-service-card p {
+  margin: 0;
+  color: var(--shifo-muted);
+}
+
+.shifo-hours-day {
+  padding: 14px;
+  border: 1px solid var(--shifo-line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.shifo-hours-day-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.shifo-hours-pairs {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.shifo-time-pair {
+  display: grid;
+  gap: 8px;
+}
+
+.shifo-time-pair-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--shifo-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.shifo-time-pair-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
 
 .shifo-grid {
@@ -531,5 +663,31 @@ textarea {
 
   .shifo-content {
     padding: 16px;
+    overflow-x: hidden;
+  }
+
+  .shifo-service-table {
+    display: none;
+  }
+
+  .shifo-service-cards {
+    display: grid;
+    gap: 12px;
+  }
+
+  .shifo-time-pair-fields {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .shifo-card,
+  .shifo-settings,
+  .shifo-stack {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .shifo-table-wrap {
+    overflow-x: hidden;
   }
 }

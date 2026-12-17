@@ -5,6 +5,39 @@ import {
   workingHoursUpdateSchema,
 } from "./clinic.js";
 
+function weekDays(
+  override?: Partial<{
+    startTime: string | null;
+    endTime: string | null;
+    breaks: Array<{ start: string; end: string }>;
+    isOpen: boolean;
+  }>,
+) {
+  return Array.from({ length: 7 }, (_, index) => {
+    const weekday = index + 1;
+    if (weekday === 7) {
+      return {
+        weekday,
+        isOpen: false,
+        startTime: null,
+        endTime: null,
+        breaks: [],
+      };
+    }
+    return {
+      weekday,
+      isOpen: override?.isOpen ?? true,
+      startTime: override?.startTime ?? "09:00",
+      endTime: override?.endTime ?? "18:00",
+      breaks:
+        override?.breaks ??
+        (weekday === 5
+          ? [{ start: "12:30", end: "14:30" }]
+          : [{ start: "13:00", end: "14:00" }]),
+    };
+  });
+}
+
 it("accepts clinic settings updates for a solo dental cabinet", () => {
   const parsed = clinicSettingsUpdateSchema.parse({
     name: "Nur Dental",
@@ -17,22 +50,48 @@ it("accepts clinic settings updates for a solo dental cabinet", () => {
 });
 
 it("requires seven weekday rows for working hours", () => {
-  const days = Array.from({ length: 7 }, (_, index) => ({
-    weekday: index + 1,
-    isOpen: index < 6,
-    startTime: index < 6 ? "09:00" : null,
-    endTime: index < 6 ? "18:00" : null,
-    breaks: index === 4 ? [{ start: "12:30", end: "14:30" }] : [{ start: "13:00", end: "14:00" }],
-  }));
-  days[6] = {
-    weekday: 7,
-    isOpen: false,
-    startTime: null,
-    endTime: null,
-    breaks: [],
-  };
+  const days = weekDays();
   expect(workingHoursUpdateSchema.parse({ days }).days).toHaveLength(7);
   expect(() => workingHoursUpdateSchema.parse({ days: days.slice(0, 6) })).toThrow();
+});
+
+it("rejects open day when startTime is not before endTime", () => {
+  const days = weekDays({ startTime: "09:00", endTime: "08:00" });
+  const result = workingHoursUpdateSchema.safeParse({ days });
+  expect(result.success).toBe(false);
+  if (!result.success) {
+    expect(result.error.issues.some((issue) => issue.message.includes("boshlanishi"))).toBe(
+      true,
+    );
+  }
+});
+
+it("rejects break outside working hours", () => {
+  const days = weekDays({
+    startTime: "09:00",
+    endTime: "18:00",
+    breaks: [{ start: "08:00", end: "09:30" }],
+  });
+  const result = workingHoursUpdateSchema.safeParse({ days });
+  expect(result.success).toBe(false);
+  if (!result.success) {
+    expect(result.error.issues.some((issue) => issue.message.includes("ish vaqti ichida"))).toBe(
+      true,
+    );
+  }
+});
+
+it("rejects break when start is not before end", () => {
+  const days = weekDays({
+    breaks: [{ start: "14:00", end: "13:00" }],
+  });
+  const result = workingHoursUpdateSchema.safeParse({ days });
+  expect(result.success).toBe(false);
+  if (!result.success) {
+    expect(result.error.issues.some((issue) => issue.message.includes("Tanaffus boshi"))).toBe(
+      true,
+    );
+  }
 });
 
 it("applies service create defaults", () => {

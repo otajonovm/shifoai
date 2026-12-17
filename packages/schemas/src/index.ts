@@ -68,6 +68,7 @@ export {
   serviceCreateSchema,
   serviceSchema,
   serviceUpdateSchema,
+  timeToMinutes,
   workingHoursDaySchema,
   workingHoursListSchema,
   workingHoursUpdateSchema,

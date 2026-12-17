@@ -147,7 +147,18 @@ export class ApiClient {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!response.ok) {
-      throw new ApiError(response.status);
+      let message = `Request failed with status ${response.status}`;
+      try {
+        const payload = (await response.json()) as { message?: unknown };
+        if (typeof payload.message === "string" && payload.message.trim()) {
+          message = payload.message;
+        } else if (Array.isArray(payload.message) && typeof payload.message[0] === "string") {
+          message = payload.message[0];
+        }
+      } catch {
+        // Keep default message when body is empty or non-JSON.
+      }
+      throw new ApiError(response.status, message);
     }
     return response.json();
   }

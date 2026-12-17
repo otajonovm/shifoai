@@ -46,16 +46,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     async function bootstrap(): Promise<void> {
       const existing = readAccessToken();
-      const client = createWebApiClient(existing);
       try {
         if (existing) {
-          const me = await client.me();
-          if (!cancelled) {
-            applySession(existing, me.user);
+          try {
+            const me = await createWebApiClient(existing).me();
+            if (!cancelled) {
+              applySession(existing, me.user);
+            }
+            return;
+          } catch (error) {
+            if (!(error instanceof ApiError && error.status === 401)) {
+              throw error;
+            }
+            const refreshed = await createWebApiClient().refresh();
+            if (!cancelled) {
+              applySession(refreshed.accessToken, refreshed.user);
+            }
+            return;
           }
-          return;
         }
-        const refreshed = await client.refresh();
+        const refreshed = await createWebApiClient().refresh();
         if (!cancelled) {
           applySession(refreshed.accessToken, refreshed.user);
         }

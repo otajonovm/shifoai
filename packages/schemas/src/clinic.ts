@@ -60,13 +60,59 @@ export const serviceUpdateSchema = z.strictObject({
 });
 export type ServiceUpdate = z.infer<typeof serviceUpdateSchema>;
 
-export const workingHoursDaySchema = z.strictObject({
-  weekday: z.number().int().min(1).max(7),
-  isOpen: z.boolean(),
-  startTime: timeHmSchema.nullable(),
-  endTime: timeHmSchema.nullable(),
-  breaks: z.array(breakRangeSchema),
-});
+export function timeToMinutes(value: string): number {
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+export const workingHoursDaySchema = z
+  .strictObject({
+    weekday: z.number().int().min(1).max(7),
+    isOpen: z.boolean(),
+    startTime: timeHmSchema.nullable(),
+    endTime: timeHmSchema.nullable(),
+    breaks: z.array(breakRangeSchema),
+  })
+  .superRefine((day, ctx) => {
+    if (!day.isOpen) {
+      return;
+    }
+    if (!day.startTime || !day.endTime) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Ochiq kun uchun ish boshlanishi va tugashi majburiy.",
+        path: ["startTime"],
+      });
+      return;
+    }
+    if (timeToMinutes(day.startTime) >= timeToMinutes(day.endTime)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Ishning boshlanishi tugashidan oldin bo'lishi kerak (masalan, 09:00–18:00).",
+        path: ["endTime"],
+      });
+    }
+    for (const [index, br] of day.breaks.entries()) {
+      if (timeToMinutes(br.start) >= timeToMinutes(br.end)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Tanaffus boshi oxiridan oldin bo'lishi kerak.",
+          path: ["breaks", index, "end"],
+        });
+        continue;
+      }
+      if (
+        timeToMinutes(br.start) < timeToMinutes(day.startTime) ||
+        timeToMinutes(br.end) > timeToMinutes(day.endTime)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Tanaffus ish vaqti ichida bo'lishi kerak.",
+          path: ["breaks", index],
+        });
+      }
+    }
+  });
 export type WorkingHoursDay = z.infer<typeof workingHoursDaySchema>;
 
 export const workingHoursUpdateSchema = z.strictObject({

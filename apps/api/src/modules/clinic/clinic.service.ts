@@ -4,15 +4,16 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { withClinic, type PrismaClient } from "@shifoai/db";
-import type {
-  ClinicSettings,
-  ClinicSettingsUpdate,
-  Service,
-  ServiceCreate,
-  ServiceUpdate,
-  WorkingHoursDay,
-  WorkingHoursList,
-  WorkingHoursUpdate,
+import {
+  workingHoursUpdateSchema,
+  type ClinicSettings,
+  type ClinicSettingsUpdate,
+  type Service,
+  type ServiceCreate,
+  type ServiceUpdate,
+  type WorkingHoursDay,
+  type WorkingHoursList,
+  type WorkingHoursUpdate,
 } from "@shifoai/schemas";
 import { PRISMA } from "../../common/prisma.module.js";
 
@@ -208,8 +209,9 @@ export class ClinicService {
   }
 
   updateWorkingHours(clinicId: string, input: WorkingHoursUpdate): Promise<WorkingHoursList> {
+    const validated = workingHoursUpdateSchema.parse(input);
     return withClinic(this.prisma, clinicId, async (tx) => {
-      for (const day of input.days) {
+      for (const day of validated.days) {
         await tx.workingHours.upsert({
           where: {
             clinicId_weekday: {
