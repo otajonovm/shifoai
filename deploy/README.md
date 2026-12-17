@@ -69,6 +69,23 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 docker compose -f docker-compose.prod.yml exec api pnpm --filter @shifoai/db migrate:deploy
 ```
 
+## Web CSS / standalone note
+
+`apps/web` builds with `output: "standalone"`. The Dockerfile **must** copy
+`apps/web/.next/static` and `apps/web/public` next to the standalone `server.js`.
+If those folders are missing, `/_next/static/*.css` fails and the UI renders as
+raw unstyled HTML (Times New Roman, blue links). After deploy, confirm:
+
+```bash
+curl -sI "https://$SHIFO_DOMAIN/login" | head -5
+# Extract a CSS href from HTML and expect HTTP 200:
+curl -sI "https://$SHIFO_DOMAIN/_next/static/chunks/<hash>.css"
+```
+
+Locally prefer a clean restart after every `pnpm build` (`pkill` old `next-server`
+then `pnpm --filter @shifoai/web start`) so HTML asset hashes stay in sync with
+files on disk.
+
 ## Data residency (O'RQ-1125)
 
 Keep `ai_runs` free of raw patient PII — IDs, provider, model, tokens, latency, estimated USD, status only.

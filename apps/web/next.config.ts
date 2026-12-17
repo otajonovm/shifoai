@@ -6,6 +6,8 @@ const apiOrigin =
   "http://localhost:4000";
 
 const nextConfig: NextConfig = {
+  // Required for the production Dockerfile (copy .next/static + public next to standalone).
+  output: "standalone",
   transpilePackages: ["@shifoai/ui", "@shifoai/schemas", "@shifoai/api-client"],
   poweredByHeader: false,
   reactStrictMode: true,

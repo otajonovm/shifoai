@@ -652,6 +652,11 @@ textarea {
   padding: 0 24px;
   border-bottom: 1px solid var(--border);
   background: var(--background);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .shifo-topbar-title {
@@ -659,6 +664,8 @@ textarea {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
 
 .shifo-topbar h1 {
@@ -679,6 +686,8 @@ textarea {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 0 0 auto;
+  min-width: 0;
 }
 
 .shifo-lang {
@@ -1178,10 +1187,11 @@ textarea {
   .shifo-topbar {
     height: 64px;
     padding: 0 16px;
+    gap: 8px;
   }
 
   .shifo-topbar h1 {
-    font-size: 20px;
+    font-size: 18px;
   }
 
   .shifo-topbar-mobile-logo {
@@ -1194,6 +1204,19 @@ textarea {
 
   .shifo-topbar-actions {
     gap: 4px;
+  }
+
+  .shifo-lang button {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 8px;
+  }
+
+  .shifo-app,
+  .shifo-main-column,
+  .shifo-content {
+    max-width: 100%;
+    overflow-x: hidden;
   }
 
   .shifo-mobile-only {
