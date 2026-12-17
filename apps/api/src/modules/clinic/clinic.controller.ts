@@ -46,7 +46,7 @@ export class ClinicController {
     @Body(new ZodPipe(clinicSettingsUpdateSchema)) body: ClinicSettingsUpdate,
   ): Promise<ClinicSettings> {
     return clinicSettingsSchema.parse(
-      await this.clinic.updateSettings(tenant.clinicId, body),
+      await this.clinic.updateSettings(tenant.clinicId, tenant.userId, body),
     );
   }
 
@@ -61,7 +61,9 @@ export class ClinicController {
     @CurrentTenant() tenant: TenantContext,
     @Body(new ZodPipe(serviceCreateSchema)) body: ServiceCreate,
   ): Promise<Service> {
-    return serviceSchema.parse(await this.clinic.createService(tenant.clinicId, body));
+    return serviceSchema.parse(
+      await this.clinic.createService(tenant.clinicId, tenant.userId, body),
+    );
   }
 
   @Patch("services/:id")
@@ -71,7 +73,7 @@ export class ClinicController {
     @Body(new ZodPipe(serviceUpdateSchema)) body: ServiceUpdate,
   ): Promise<Service> {
     return serviceSchema.parse(
-      await this.clinic.updateService(tenant.clinicId, id, body),
+      await this.clinic.updateService(tenant.clinicId, tenant.userId, id, body),
     );
   }
 
@@ -80,7 +82,7 @@ export class ClinicController {
     @CurrentTenant() tenant: TenantContext,
     @Param("id") id: string,
   ): Promise<{ ok: true }> {
-    return this.clinic.deleteService(tenant.clinicId, id);
+    return this.clinic.deleteService(tenant.clinicId, tenant.userId, id);
   }
 
   @Get("working-hours")
@@ -98,7 +100,7 @@ export class ClinicController {
     @Body(new ZodPipe(workingHoursUpdateSchema)) body: WorkingHoursUpdate,
   ): Promise<WorkingHoursList> {
     return workingHoursListSchema.parse(
-      await this.clinic.updateWorkingHours(tenant.clinicId, body),
+      await this.clinic.updateWorkingHours(tenant.clinicId, tenant.userId, body),
     );
   }
 }

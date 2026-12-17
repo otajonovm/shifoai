@@ -1,5 +1,6 @@
 import { hash } from "@node-rs/argon2";
 import { createPrismaClient } from "./client.js";
+import { withClinic } from "./tenant.js";
 
 const DEMO_EMAIL = "doctor@shifoai.uz";
 const DEMO_PASSWORD = "Demo1234!";
@@ -38,9 +39,9 @@ const workingHours: Array<{
 ];
 
 async function main(): Promise<void> {
-  const databaseUrl = process.env["DATABASE_URL"];
+  const databaseUrl = process.env["DIRECT_URL"] ?? process.env["DATABASE_URL"];
   if (!databaseUrl) {
-    throw new Error("DATABASE_URL is required for seed");
+    throw new Error("DIRECT_URL or DATABASE_URL is required for seed");
   }
 
   const prisma = createPrismaClient(databaseUrl);
@@ -52,100 +53,104 @@ async function main(): Promise<void> {
     algorithm: 2,
   });
 
-  await prisma.clinic.upsert({
-    where: { id: DEMO_CLINIC_ID },
-    create: {
-      id: DEMO_CLINIC_ID,
-      name: "Nur Dental",
-      doctorName: "Dr. Aziz Karimov",
-      phoneE164: "+998901234567",
-      address: "Toshkent, Chilonzor",
-      slotBufferMinutes: 5,
-      timezone: "Asia/Tashkent",
-    },
-    update: {
-      name: "Nur Dental",
-      doctorName: "Dr. Aziz Karimov",
-      phoneE164: "+998901234567",
-      address: "Toshkent, Chilonzor",
-      slotBufferMinutes: 5,
-      timezone: "Asia/Tashkent",
-    },
-  });
-
-  await prisma.user.upsert({
-    where: { id: DEMO_USER_ID },
-    create: {
-      id: DEMO_USER_ID,
-      clinicId: DEMO_CLINIC_ID,
-      role: "OWNER",
-      fullName: "Dr. Aziz Karimov",
-      email: DEMO_EMAIL,
-      phoneE164: "+998901234567",
-      passwordHash,
-    },
-    update: {
-      clinicId: DEMO_CLINIC_ID,
-      role: "OWNER",
-      fullName: "Dr. Aziz Karimov",
-      email: DEMO_EMAIL,
-      phoneE164: "+998901234567",
-      passwordHash,
-    },
-  });
-
-  for (const service of services) {
-    const existing = await prisma.service.findFirst({
-      where: { clinicId: DEMO_CLINIC_ID, name: service.name },
+  await withClinic(prisma, DEMO_CLINIC_ID, async (tx) => {
+    await tx.clinic.upsert({
+      where: { id: DEMO_CLINIC_ID },
+      create: {
+        id: DEMO_CLINIC_ID,
+        name: "Nur Dental",
+        doctorName: "Dr. Aziz Karimov",
+        phoneE164: "+998901234567",
+        address: "Toshkent, Chilonzor",
+        slotBufferMinutes: 5,
+        timezone: "Asia/Tashkent",
+      },
+      update: {
+        name: "Nur Dental",
+        doctorName: "Dr. Aziz Karimov",
+        phoneE164: "+998901234567",
+        address: "Toshkent, Chilonzor",
+        slotBufferMinutes: 5,
+        timezone: "Asia/Tashkent",
+      },
     });
-    if (existing) {
-      await prisma.service.update({
-        where: { id: existing.id },
-        data: {
-          durationMinutes: service.durationMinutes,
-          priceUzs: service.priceUzs,
-          isActive: true,
-          sortOrder: service.sortOrder,
-        },
+
+    await tx.user.upsert({
+      where: { id: DEMO_USER_ID },
+      create: {
+        id: DEMO_USER_ID,
+        clinicId: DEMO_CLINIC_ID,
+        role: "OWNER",
+        fullName: "Dr. Aziz Karimov",
+        email: DEMO_EMAIL,
+        phoneE164: "+998901234567",
+        passwordHash,
+        isActive: true,
+      },
+      update: {
+        clinicId: DEMO_CLINIC_ID,
+        role: "OWNER",
+        fullName: "Dr. Aziz Karimov",
+        email: DEMO_EMAIL,
+        phoneE164: "+998901234567",
+        passwordHash,
+        isActive: true,
+      },
+    });
+
+    for (const service of services) {
+      const existing = await tx.service.findFirst({
+        where: { clinicId: DEMO_CLINIC_ID, name: service.name },
       });
-    } else {
-      await prisma.service.create({
-        data: {
+      if (existing) {
+        await tx.service.update({
+          where: { id: existing.id },
+          data: {
+            durationMinutes: service.durationMinutes,
+            priceUzs: service.priceUzs,
+            isActive: true,
+            sortOrder: service.sortOrder,
+          },
+        });
+      } else {
+        await tx.service.create({
+          data: {
+            clinicId: DEMO_CLINIC_ID,
+            name: service.name,
+            durationMinutes: service.durationMinutes,
+            priceUzs: service.priceUzs,
+            isActive: true,
+            sortOrder: service.sortOrder,
+          },
+        });
+      }
+    }
+
+    for (const day of workingHours) {
+      await tx.workingHours.upsert({
+        where: {
+          clinicId_weekday: {
+            clinicId: DEMO_CLINIC_ID,
+            weekday: day.weekday,
+          },
+        },
+        create: {
           clinicId: DEMO_CLINIC_ID,
-          name: service.name,
-          durationMinutes: service.durationMinutes,
-          priceUzs: service.priceUzs,
-          isActive: true,
-          sortOrder: service.sortOrder,
+          weekday: day.weekday,
+          isOpen: day.isOpen,
+          startTime: day.startTime,
+          endTime: day.endTime,
+          breaks: day.breaks,
+        },
+        update: {
+          isOpen: day.isOpen,
+          startTime: day.startTime,
+          endTime: day.endTime,
+          breaks: day.breaks,
         },
       });
     }
-  }
-
-  for (const day of workingHours) {
-    await prisma.workingHours.upsert({
-      where: {
-        clinicId_weekday: {
-          clinicId: DEMO_CLINIC_ID,
-          weekday: day.weekday,
-        },
-      },
-      create: {
-        clinicId: DEMO_CLINIC_ID,
-        weekday: day.weekday,
-        isOpen: day.isOpen,
-        startTime: day.startTime,
-        endTime: day.endTime,
-        breaks: day.breaks,
-      },
-      update: {
-        isOpen: day.isOpen,
-        startTime: day.startTime,
-        endTime: day.endTime,
-        breaks: day.breaks,
-      },
-    });
-  }
+  });
 
   await prisma.$disconnect();
 }

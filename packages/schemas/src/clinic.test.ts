@@ -94,6 +94,22 @@ it("rejects break when start is not before end", () => {
   }
 });
 
+it("rejects duplicate weekdays and overlapping breaks", () => {
+  const days = weekDays({
+    breaks: [
+      { start: "12:00", end: "13:00" },
+      { start: "12:30", end: "13:30" },
+    ],
+  });
+  const overlap = workingHoursUpdateSchema.safeParse({ days });
+  expect(overlap.success).toBe(false);
+
+  const dup = weekDays();
+  dup[1] = { ...dup[1]!, weekday: 1 };
+  const dupResult = workingHoursUpdateSchema.safeParse({ days: dup });
+  expect(dupResult.success).toBe(false);
+});
+
 it("applies service create defaults", () => {
   const service = serviceCreateSchema.parse({
     name: "Konsultatsiya",

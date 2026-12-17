@@ -15,6 +15,7 @@
     "depcheck": "pnpm --filter @shifoai/db generate && depcruise --config .dependency-cruiser.cjs apps packages",
     "db:validate": "pnpm --filter @shifoai/db validate",
     "db:push": "pnpm --filter @shifoai/db push",
+    "db:migrate": "pnpm --filter @shifoai/db migrate:deploy",
     "db:seed": "pnpm --filter @shifoai/db seed"
   },
   "devDependencies": {

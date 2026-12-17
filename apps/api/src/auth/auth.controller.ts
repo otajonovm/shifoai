@@ -21,6 +21,7 @@ import {
 } from "@shifoai/schemas";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { AuthService } from "./auth.service.js";
+import { assertAuthCsrf } from "./csrf.js";
 import { CurrentTenant, type TenantContext } from "./current-tenant.decorator.js";
 import { TenantGuard } from "./tenant.guard.js";
 
@@ -31,9 +32,10 @@ export class AuthController {
   @Post("login")
   async login(
     @Body(new ZodPipe(authLoginRequestSchema)) body: AuthLoginRequest,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSession> {
-    const session = await this.auth.login(body.identifier, body.password);
+    const session = await this.auth.login(body.identifier, body.password, req.ip);
     this.setRefreshCookie(res, session.refreshToken);
     return authSessionSchema.parse({
       accessToken: session.accessToken,
@@ -47,6 +49,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSession> {
+    assertAuthCsrf(req);
     const session = await this.auth.refresh(this.readRefreshCookie(req));
     this.setRefreshCookie(res, session.refreshToken);
     return authSessionSchema.parse({
@@ -61,6 +64,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthLogoutResponse> {
+    assertAuthCsrf(req);
     const result = await this.auth.logout(this.readRefreshCookie(req));
     const cookie = this.auth.refreshCookieOptions();
     res.clearCookie(cookie.name, {
@@ -75,7 +79,7 @@ export class AuthController {
   @Get("me")
   @UseGuards(TenantGuard)
   async me(@CurrentTenant() tenant: TenantContext): Promise<AuthMeResponse> {
-    return authMeResponseSchema.parse(await this.auth.me(tenant.userId));
+    return authMeResponseSchema.parse(await this.auth.me(tenant.userId, tenant.clinicId));
   }
 
   private readRefreshCookie(req: Request): string | undefined {

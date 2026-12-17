@@ -76,7 +76,11 @@ export class ClinicService {
     });
   }
 
-  updateSettings(clinicId: string, input: ClinicSettingsUpdate): Promise<ClinicSettings> {
+  updateSettings(
+    clinicId: string,
+    actorId: string,
+    input: ClinicSettingsUpdate,
+  ): Promise<ClinicSettings> {
     return withClinic(this.prisma, clinicId, async (tx) => {
       const clinic = await tx.clinic.update({
         where: { id: clinicId },
@@ -93,6 +97,7 @@ export class ClinicService {
         data: {
           clinicId,
           actorType: "doctor",
+          actorId,
           action: "clinic.settings.update",
           entityType: "clinic",
           entityId: clinicId,
@@ -120,7 +125,7 @@ export class ClinicService {
     });
   }
 
-  createService(clinicId: string, input: ServiceCreate): Promise<Service> {
+  createService(clinicId: string, actorId: string, input: ServiceCreate): Promise<Service> {
     return withClinic(this.prisma, clinicId, async (tx) => {
       const row = await tx.service.create({
         data: {
@@ -136,6 +141,7 @@ export class ClinicService {
         data: {
           clinicId,
           actorType: "doctor",
+          actorId,
           action: "clinic.service.create",
           entityType: "service",
           entityId: row.id,
@@ -145,7 +151,12 @@ export class ClinicService {
     });
   }
 
-  updateService(clinicId: string, serviceId: string, input: ServiceUpdate): Promise<Service> {
+  updateService(
+    clinicId: string,
+    actorId: string,
+    serviceId: string,
+    input: ServiceUpdate,
+  ): Promise<Service> {
     return withClinic(this.prisma, clinicId, async (tx) => {
       const existing = await tx.service.findFirst({
         where: { id: serviceId, clinicId },
@@ -167,6 +178,7 @@ export class ClinicService {
         data: {
           clinicId,
           actorType: "doctor",
+          actorId,
           action: "clinic.service.update",
           entityType: "service",
           entityId: row.id,
@@ -176,7 +188,11 @@ export class ClinicService {
     });
   }
 
-  deleteService(clinicId: string, serviceId: string): Promise<{ ok: true }> {
+  deleteService(
+    clinicId: string,
+    actorId: string,
+    serviceId: string,
+  ): Promise<{ ok: true }> {
     return withClinic(this.prisma, clinicId, async (tx) => {
       const existing = await tx.service.findFirst({
         where: { id: serviceId, clinicId },
@@ -189,6 +205,7 @@ export class ClinicService {
         data: {
           clinicId,
           actorType: "doctor",
+          actorId,
           action: "clinic.service.delete",
           entityType: "service",
           entityId: serviceId,
@@ -208,7 +225,11 @@ export class ClinicService {
     });
   }
 
-  updateWorkingHours(clinicId: string, input: WorkingHoursUpdate): Promise<WorkingHoursList> {
+  updateWorkingHours(
+    clinicId: string,
+    actorId: string,
+    input: WorkingHoursUpdate,
+  ): Promise<WorkingHoursList> {
     const validated = workingHoursUpdateSchema.parse(input);
     return withClinic(this.prisma, clinicId, async (tx) => {
       for (const day of validated.days) {
@@ -239,6 +260,7 @@ export class ClinicService {
         data: {
           clinicId,
           actorType: "doctor",
+          actorId,
           action: "clinic.working_hours.update",
           entityType: "working_hours",
           entityId: clinicId,

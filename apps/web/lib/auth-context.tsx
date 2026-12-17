@@ -58,11 +58,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (!(error instanceof ApiError && error.status === 401)) {
               throw error;
             }
-            const refreshed = await createWebApiClient().refresh();
-            if (!cancelled) {
-              applySession(refreshed.accessToken, refreshed.user);
-            }
-            return;
           }
         }
         const refreshed = await createWebApiClient().refresh();

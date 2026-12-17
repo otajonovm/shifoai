@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: shifo
+          POSTGRES_PASSWORD: shifo
+          POSTGRES_DB: shifoai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shifo -d shifoai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DIRECT_URL: postgresql://shifo:shifo@localhost:5432/shifoai
+      DATABASE_URL: postgresql://shifo_app:shifo_app@localhost:5432/shifoai
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      JWT_ACCESS_SECRET: ci-jwt-secret-change-me-32bytes-min
+      WEB_ORIGIN: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Bootstrap roles
+        run: |
+          PGPASSWORD=shifo psql -h localhost -U shifo -d shifoai -v ON_ERROR_STOP=1 -f docker/postgres/init/01-roles.sql
+          PGPASSWORD=shifo psql -h localhost -U shifo -d postgres -c "ALTER ROLE shifo BYPASSRLS;"
+      - name: Migrate + seed
+        run: |
+          pnpm db:migrate
+          pnpm db:seed
+      - name: Build
+        run: pnpm build
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Test
+        run: pnpm test
+      - name: Depcheck
+        run: pnpm depcheck
+      - name: Validate DB schema
+        run: pnpm db:validate

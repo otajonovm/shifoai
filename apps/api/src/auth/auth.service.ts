@@ -6,12 +6,13 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { PrismaClient } from "@shifoai/db";
+import { withClinic, type PrismaClient } from "@shifoai/db";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   REFRESH_COOKIE_POLICY,
   type AuthSession,
   type AuthUser,
+  type ClinicRole,
 } from "@shifoai/schemas";
 import { PRISMA } from "../common/prisma.module.js";
 import { decideRefresh } from "./refresh-token.js";
@@ -20,6 +21,27 @@ import { LoginLockoutService } from "./login-lockout.service.js";
 import { PasswordService } from "./password.service.js";
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+type LoginUserRow = {
+  id: string;
+  clinic_id: string;
+  password_hash: string;
+  role: ClinicRole;
+  is_active: boolean;
+  full_name: string;
+  email: string | null;
+  phone_e164: string | null;
+};
+
+type RefreshTokenRow = {
+  id: string;
+  user_id: string;
+  clinic_id: string;
+  family_id: string;
+  replaced_by_id: string | null;
+  revoked_at: Date | null;
+  expires_at: Date;
+};
 
 function hashToken(raw: string): string {
   return createHash("sha256").update(raw).digest("hex");
@@ -71,31 +93,59 @@ export class AuthService {
     };
   }
 
-  async login(identifier: string, password: string): Promise<AuthSession & { refreshToken: string }> {
-    if (await this.lockout.isLocked(identifier)) {
+  private async lookupLoginUser(identifier: string): Promise<LoginUserRow | null> {
+    const rows = await this.prisma.$queryRaw<LoginUserRow[]>`
+      SELECT * FROM auth_lookup_user_for_login(${identifier})
+    `;
+    return rows[0] ?? null;
+  }
+
+  async login(
+    identifier: string,
+    password: string,
+    ip?: string,
+  ): Promise<AuthSession & { refreshToken: string }> {
+    if (await this.lockout.isLocked(identifier, ip)) {
       throw new HttpException("Too many login attempts", HttpStatus.TOO_MANY_REQUESTS);
     }
 
     const normalized = identifier.trim().toLowerCase();
     const phoneCandidate = identifier.trim();
-    const user = await this.prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: normalized },
-          { phoneE164: phoneCandidate },
-        ],
-      },
-    });
+    const user =
+      (await this.lookupLoginUser(normalized)) ??
+      (normalized === phoneCandidate ? null : await this.lookupLoginUser(phoneCandidate));
 
     const valid =
-      user !== null && (await this.passwords.verify(password, user.passwordHash));
+      user !== null &&
+      user.is_active &&
+      (await this.passwords.verify(password, user.password_hash));
     if (!valid || !user) {
-      await this.lockout.registerFailure(identifier);
+      await this.lockout.registerFailure(identifier, ip);
       throw new UnauthorizedException("Invalid credentials");
     }
 
     await this.lockout.clear(identifier);
-    return this.issueSession(user);
+    const session = await this.issueSession({
+      id: user.id,
+      clinicId: user.clinic_id,
+      role: user.role,
+      fullName: user.full_name,
+      email: user.email,
+      phoneE164: user.phone_e164,
+    });
+    await withClinic(this.prisma, user.clinic_id, async (tx) => {
+      await tx.auditLog.create({
+        data: {
+          clinicId: user.clinic_id,
+          actorType: "doctor",
+          actorId: user.id,
+          action: "auth.login",
+          entityType: "user",
+          entityId: user.id,
+        },
+      });
+    });
+    return session;
   }
 
   async refresh(rawRefreshToken: string | undefined): Promise<AuthSession & { refreshToken: string }> {
@@ -103,18 +153,29 @@ export class AuthService {
       throw new UnauthorizedException();
     }
     const tokenHash = hashToken(rawRefreshToken);
-    const existing = await this.prisma.refreshToken.findUnique({
-      where: { tokenHash },
-    });
+    const found = await this.prisma.$queryRaw<RefreshTokenRow[]>`
+      SELECT * FROM auth_lookup_refresh_token(${tokenHash})
+    `;
+    const existing = found[0];
     if (!existing) {
       throw new UnauthorizedException();
     }
 
-    const decision = decideRefresh(existing, new Date());
+    const decision = decideRefresh(
+      {
+        expiresAt: existing.expires_at,
+        revokedAt: existing.revoked_at,
+        replacedById: existing.replaced_by_id,
+      },
+      new Date(),
+    );
+
     if (decision === "reuse") {
-      await this.prisma.refreshToken.updateMany({
-        where: { familyId: existing.familyId, revokedAt: null },
-        data: { revokedAt: new Date() },
+      await withClinic(this.prisma, existing.clinic_id, async (tx) => {
+        await tx.refreshToken.updateMany({
+          where: { familyId: existing.family_id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
       });
       throw new UnauthorizedException();
     }
@@ -122,40 +183,61 @@ export class AuthService {
       throw new UnauthorizedException();
     }
 
-    const user = await this.prisma.user.findUnique({ where: { id: existing.userId } });
-    if (!user) {
-      throw new UnauthorizedException();
-    }
-
     const nextRaw = randomBytes(32).toString("base64url");
     const nextHash = hashToken(nextRaw);
     const nextId = randomUUID();
-    await this.prisma.$transaction([
-      this.prisma.refreshToken.create({
+
+    const rotated = await withClinic(this.prisma, existing.clinic_id, async (tx) => {
+      const claimed = await tx.refreshToken.updateMany({
+        where: {
+          id: existing.id,
+          replacedById: null,
+          revokedAt: null,
+        },
+        data: {
+          replacedById: nextId,
+          revokedAt: new Date(),
+        },
+      });
+      if (claimed.count === 0) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: existing.family_id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        return null;
+      }
+
+      await tx.refreshToken.create({
         data: {
           id: nextId,
-          userId: user.id,
-          clinicId: user.clinicId,
+          userId: existing.user_id,
+          clinicId: existing.clinic_id,
           tokenHash: nextHash,
-          familyId: existing.familyId,
+          familyId: existing.family_id,
           expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
         },
-      }),
-      this.prisma.refreshToken.update({
-        where: { id: existing.id },
-        data: { replacedById: nextId, revokedAt: new Date() },
-      }),
-    ]);
+      });
+
+      const user = await tx.user.findUnique({ where: { id: existing.user_id } });
+      if (!user || !user.isActive) {
+        return null;
+      }
+      return user;
+    });
+
+    if (!rotated) {
+      throw new UnauthorizedException();
+    }
 
     const access = await this.jwt.signTenantAccess({
-      sub: user.id,
-      clinicId: user.clinicId,
-      role: user.role,
+      sub: rotated.id,
+      clinicId: rotated.clinicId,
+      role: rotated.role,
     });
     return {
       accessToken: access.token,
       expiresIn: access.expiresIn,
-      user: toAuthUser(user),
+      user: toAuthUser(rotated),
       refreshToken: nextRaw,
     };
   }
@@ -165,24 +247,40 @@ export class AuthService {
       return { ok: true };
     }
     const tokenHash = hashToken(rawRefreshToken);
-    const existing = await this.prisma.refreshToken.findUnique({
-      where: { tokenHash },
-    });
-    if (existing) {
-      await this.prisma.refreshToken.updateMany({
-        where: { familyId: existing.familyId, revokedAt: null },
+    const found = await this.prisma.$queryRaw<RefreshTokenRow[]>`
+      SELECT * FROM auth_lookup_refresh_token(${tokenHash})
+    `;
+    const existing = found[0];
+    if (!existing) {
+      return { ok: true };
+    }
+    await withClinic(this.prisma, existing.clinic_id, async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: { familyId: existing.family_id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-    }
+      await tx.auditLog.create({
+        data: {
+          clinicId: existing.clinic_id,
+          actorType: "doctor",
+          actorId: existing.user_id,
+          action: "auth.logout",
+          entityType: "user",
+          entityId: existing.user_id,
+        },
+      });
+    });
     return { ok: true };
   }
 
-  async me(userId: string): Promise<{ user: AuthUser }> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) {
-      throw new UnauthorizedException();
-    }
-    return { user: toAuthUser(user) };
+  async me(userId: string, clinicId: string): Promise<{ user: AuthUser }> {
+    return withClinic(this.prisma, clinicId, async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (!user || !user.isActive) {
+        throw new UnauthorizedException();
+      }
+      return { user: toAuthUser(user) };
+    });
   }
 
   private async issueSession(user: {
@@ -199,14 +297,16 @@ export class AuthService {
       role: user.role,
     });
     const refreshToken = randomBytes(32).toString("base64url");
-    await this.prisma.refreshToken.create({
-      data: {
-        userId: user.id,
-        clinicId: user.clinicId,
-        tokenHash: hashToken(refreshToken),
-        familyId: randomUUID(),
-        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
-      },
+    await withClinic(this.prisma, user.clinicId, async (tx) => {
+      await tx.refreshToken.create({
+        data: {
+          userId: user.id,
+          clinicId: user.clinicId,
+          tokenHash: hashToken(refreshToken),
+          familyId: randomUUID(),
+          expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+        },
+      });
     });
     return {
       accessToken: access.token,

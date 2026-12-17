@@ -115,9 +115,52 @@ export const workingHoursDaySchema = z
   });
 export type WorkingHoursDay = z.infer<typeof workingHoursDaySchema>;
 
-export const workingHoursUpdateSchema = z.strictObject({
-  days: z.array(workingHoursDaySchema).length(7),
-});
+export const workingHoursUpdateSchema = z
+  .strictObject({
+    days: z.array(workingHoursDaySchema).length(7),
+  })
+  .superRefine((payload, ctx) => {
+    const seen = new Set<number>();
+    for (const [dayIndex, day] of payload.days.entries()) {
+      if (seen.has(day.weekday)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Har bir hafta kuni faqat bir marta ko'rsatilishi kerak.",
+          path: ["days", dayIndex, "weekday"],
+        });
+      }
+      seen.add(day.weekday);
+
+      const ranges = day.breaks
+        .map((br) => ({
+          start: timeToMinutes(br.start),
+          end: timeToMinutes(br.end),
+        }))
+        .sort((a, b) => a.start - b.start);
+      for (let i = 1; i < ranges.length; i += 1) {
+        const prev = ranges[i - 1]!;
+        const curr = ranges[i]!;
+        if (curr.start < prev.end) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Tanaffuslar bir-biriga ustma-ust tushmasligi kerak.",
+            path: ["days", dayIndex, "breaks"],
+          });
+          break;
+        }
+      }
+    }
+    for (let weekday = 1; weekday <= 7; weekday += 1) {
+      if (!seen.has(weekday)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Barcha 7 hafta kuni (1–7) majburiy.",
+          path: ["days"],
+        });
+        break;
+      }
+    }
+  });
 export type WorkingHoursUpdate = z.infer<typeof workingHoursUpdateSchema>;
 
 export const workingHoursListSchema = z.strictObject({

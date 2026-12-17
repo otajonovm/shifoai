@@ -88,13 +88,13 @@ describe("access token claims", () => {
     }
   });
 
-  it("locks the refresh cookie to httpOnly, Secure, and SameSite=Strict", () => {
+  it("locks the refresh cookie to httpOnly, Secure, SameSite=Strict, and auth path", () => {
     expect(REFRESH_COOKIE_POLICY).toEqual({
       name: "shifo_refresh",
       httpOnly: true,
       secure: true,
       sameSite: "strict",
-      path: "/",
+      path: "/api/v1/auth",
     });
   });
 });

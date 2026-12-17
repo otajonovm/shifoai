@@ -44,7 +44,7 @@ export const refreshCookiePolicySchema = z.strictObject({
   httpOnly: z.literal(true),
   secure: z.literal(true),
   sameSite: z.literal("strict"),
-  path: z.literal("/"),
+  path: z.literal("/api/v1/auth"),
 });
 export type RefreshCookiePolicy = z.infer<typeof refreshCookiePolicySchema>;
 
@@ -53,7 +53,7 @@ export const REFRESH_COOKIE_POLICY = refreshCookiePolicySchema.parse({
   httpOnly: true,
   secure: true,
   sameSite: "strict",
-  path: "/",
+  path: "/api/v1/auth",
 });
 
 export const passwordLoginRequestSchema = z.strictObject({
