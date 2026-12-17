@@ -1264,3 +1264,436 @@ textarea {
   margin-bottom: 24px;
   gap: 16px;
 }
+
+/* Patients */
+.shifo-desktop-only {
+  display: block;
+}
+
+.shifo-muted {
+  color: var(--muted-foreground);
+}
+
+.shifo-patients-page {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.shifo-patients-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.shifo-patients-search {
+  flex: 1;
+  min-width: min(100%, 280px);
+}
+
+.shifo-patients-search .shifo-input {
+  min-height: 48px;
+}
+
+.shifo-patients-add {
+  flex: none;
+  min-height: 48px;
+  background: #16447F;
+}
+
+.shifo-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shifo-chip {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--foreground);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.shifo-chip-active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+.shifo-patient-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.shifo-patient-name-cell strong {
+  display: block;
+  font-weight: 600;
+}
+
+.shifo-patient-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.shifo-patient-avatar-lg {
+  width: 56px;
+  height: 56px;
+  font-size: 1rem;
+}
+
+.shifo-family-badge {
+  display: inline-flex;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-fg);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.shifo-button-sm {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 0.875rem;
+}
+
+.shifo-patient-cards {
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.shifo-patient-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+}
+
+.shifo-patient-card-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.shifo-patient-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.shifo-patient-card-meta {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.shifo-patient-detail {
+  display: grid;
+  gap: 20px;
+  max-width: 880px;
+  min-width: 0;
+}
+
+.shifo-patient-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.shifo-patient-hero-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.shifo-patient-hero-text h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.shifo-patient-phone-link {
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.shifo-patient-phone-link:hover {
+  text-decoration: underline;
+}
+
+.shifo-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.shifo-tab {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shifo-tab-active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.shifo-detail-block {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+
+.shifo-detail-block h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.shifo-detail-dl {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.shifo-detail-dl > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) 1fr;
+  gap: 8px;
+}
+
+.shifo-detail-dl dt {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.shifo-detail-dl dd {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.shifo-detail-dl a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.shifo-allergy-banner {
+  margin: 0 0 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--status-kutilmoqda-bg);
+  color: var(--foreground);
+}
+
+.shifo-family-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.shifo-family-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-decoration: none;
+  color: inherit;
+}
+
+.shifo-family-row:hover {
+  background: var(--muted);
+}
+
+.shifo-family-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shifo-family-row-text span {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.shifo-empty-state-compact {
+  padding: 16px;
+}
+
+.shifo-note-form {
+  display: grid;
+  gap: 12px;
+}
+
+.shifo-notes-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.shifo-note-item {
+  position: relative;
+  padding: 14px 48px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+
+.shifo-note-item p {
+  margin: 8px 0 0;
+}
+
+.shifo-note-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.shifo-note-item .shifo-icon-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.shifo-form {
+  display: grid;
+  gap: 16px;
+}
+
+.shifo-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.shifo-duplicate-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--status-kutilmoqda-fg) 35%, white);
+  border-radius: var(--radius);
+  background: var(--status-kutilmoqda-bg);
+}
+
+.shifo-duplicate-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.shifo-duplicate-card p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.shifo-duplicate-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.shifo-duplicate-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--background);
+}
+
+.shifo-duplicate-actions {
+  justify-content: stretch;
+}
+
+.shifo-duplicate-actions .shifo-button {
+  flex: 1;
+}
+
+@media (max-width: 900px) {
+  .shifo-desktop-only {
+    display: none !important;
+  }
+
+  .shifo-patient-cards.shifo-mobile-only {
+    display: grid;
+  }
+
+  .shifo-patients-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .shifo-patients-add {
+    width: 100%;
+  }
+
+  .shifo-detail-dl > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .shifo-patient-hero {
+    align-items: flex-start;
+  }
+
+  .shifo-patient-hero > .shifo-button {
+    width: 100%;
+  }
+}
+
+@media (min-width: 901px) {
+  .shifo-patient-cards.shifo-mobile-only {
+    display: none;
+  }
+}

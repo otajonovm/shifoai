@@ -77,6 +77,7 @@ model Clinic {
   services           Service[]
   workingHours       WorkingHours[]
   patients           Patient[]
+  patientNotes       PatientNote[]
   appointments       Appointment[]
   channelAccounts    ChannelAccount[]
   channelIdentities  ChannelIdentity[]
@@ -239,29 +240,52 @@ model TelegramLinkToken {
 
 /// phoneE164 is shared by family members. Index it. Do not unique (clinicId, phoneE164).
 model Patient {
-  id           String    @id @default(cuid())
-  clinicId     String    @map("clinic_id")
-  clinic       Clinic    @relation(fields: [clinicId], references: [id], onDelete: Restrict)
-  branchId     String?   @map("branch_id")
-  branch       Branch?   @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  fullName     String    @map("full_name")
-  phoneE164    String?   @map("phone_e164")
-  mergedIntoId String?   @map("merged_into_id")
-  mergedInto   Patient?  @relation("PatientMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
-  mergedFrom   Patient[] @relation("PatientMerge")
-  mergedAt     DateTime? @map("merged_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id             String    @id @default(cuid())
+  clinicId       String    @map("clinic_id")
+  clinic         Clinic    @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  branchId       String?   @map("branch_id")
+  branch         Branch?   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  fullName       String    @map("full_name")
+  phoneE164      String?   @map("phone_e164")
+  birthYear      Int?      @map("birth_year")
+  gender         String?
+  allergies      String?
+  medicalNotes   String?   @map("medical_notes")
+  familyRelation String?   @map("family_relation")
+  mergedIntoId   String?   @map("merged_into_id")
+  mergedInto     Patient?  @relation("PatientMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  mergedFrom     Patient[] @relation("PatientMerge")
+  mergedAt       DateTime? @map("merged_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
   appointments  Appointment[]
   identities    ChannelIdentity[]
   conversations Conversation[]
   drafts        PatientDraft[]
   importRows    ImportRow[]
+  notes         PatientNote[]
 
   @@index([clinicId, phoneE164])
+  @@index([clinicId, createdAt])
   @@index([mergedIntoId])
   @@map("patients")
+}
+
+/// Doctor notes on a patient. Soft content only — no PHI beyond free text the doctor enters.
+model PatientNote {
+  id        String   @id @default(cuid())
+  clinicId  String   @map("clinic_id")
+  clinic    Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  patientId String   @map("patient_id")
+  patient   Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  authorId  String   @map("author_id")
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([clinicId, patientId, createdAt])
+  @@map("patient_notes")
 }
 
 model Appointment {

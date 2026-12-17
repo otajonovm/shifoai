@@ -3,6 +3,7 @@ import { z } from "zod";
 export const auditActorTypeSchema = z.enum(["doctor", "ai", "system", "support"]);
 export type AuditActorType = z.infer<typeof auditActorTypeSchema>;
 
+/** Prisma-backed appointment statuses (legacy DB enum). Prefer appointmentUiStatusSchema for UI/PR-2. */
 export const appointmentStatusSchema = z.enum([
   "scheduled",
   "confirmed",
@@ -12,29 +13,61 @@ export const appointmentStatusSchema = z.enum([
 ]);
 export type AppointmentStatus = z.infer<typeof appointmentStatusSchema>;
 
-const e164PhoneSchema = z.string().regex(/^\+[1-9]\d{7,14}$/);
+export {
+  appointmentSchema,
+  appointmentSourceSchema,
+  appointmentUiStatusSchema,
+} from "./appointments.js";
+export type {
+  Appointment,
+  AppointmentRecord,
+  AppointmentSource,
+  AppointmentUiStatus,
+} from "./appointments.js";
 
-export const patientSchema = z.strictObject({
-  id: z.string().min(1),
-  clinicId: z.string().min(1),
-  branchId: z.string().min(1).nullable(),
-  fullName: z.string().min(1),
-  phoneE164: e164PhoneSchema.nullable(),
-  mergedIntoId: z.string().min(1).nullable(),
-  mergedAt: z.string().min(1).nullable(),
-});
-export type PatientRecord = z.infer<typeof patientSchema>;
+export {
+  conversationChannelSchema,
+  conversationSchema,
+  conversationStatusSchema,
+} from "./conversations.js";
+export type {
+  Conversation,
+  ConversationChannel,
+  ConversationStatus,
+} from "./conversations.js";
 
-export const appointmentSchema = z.strictObject({
-  id: z.string().min(1),
-  clinicId: z.string().min(1),
-  branchId: z.string().min(1).nullable(),
-  patientId: z.string().min(1),
-  startsAt: z.string().min(1),
-  endsAt: z.string().min(1).nullable(),
-  status: appointmentStatusSchema,
-});
-export type AppointmentRecord = z.infer<typeof appointmentSchema>;
+export {
+  duplicatePhoneErrorSchema,
+  patientCreateSchema,
+  patientDetailSchema,
+  patientFamilyRelationSchema,
+  patientGenderSchema,
+  patientListFilterSchema,
+  patientListQuerySchema,
+  patientListResponseSchema,
+  patientMergeSchema,
+  patientNoteCreateSchema,
+  patientNoteSchema,
+  patientSchema,
+  patientUpdateSchema,
+  uzPhoneE164Schema,
+} from "./patients.js";
+export type {
+  DuplicatePhoneError,
+  Patient,
+  PatientCreate,
+  PatientDetail,
+  PatientFamilyRelation,
+  PatientGender,
+  PatientListFilter,
+  PatientListQuery,
+  PatientListResponse,
+  PatientMerge,
+  PatientNote,
+  PatientNoteCreate,
+  PatientRecord,
+  PatientUpdate,
+} from "./patients.js";
 
 export const patientDraftSchema = z.strictObject({
   id: z.string().min(1),

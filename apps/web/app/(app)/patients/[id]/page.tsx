@@ -1,0 +1,304 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { ArrowLeft, CalendarDays, Trash2, Users } from "lucide-react";
+import type { PatientDetail } from "@shifoai/schemas";
+import { Button, Field, Textarea } from "@shifoai/ui";
+import { ApiError } from "@shifoai/api-client";
+import { AppShell } from "../../../../components/app-shell";
+import { PatientForm } from "../../../../components/patient-form";
+import { useToast } from "../../../../components/use-toast";
+import { useAuth } from "../../../../lib/auth-context";
+import { formatTashkentDateCompact } from "../../../../lib/date-uz";
+import { patientInitials } from "../../../../lib/patient-greeting";
+import { formatUzPhoneDisplay } from "../../../../lib/phone-uz";
+
+type TabId = "asosiy" | "tashriflar" | "izohlar";
+
+const TABS: Array<{ id: TabId; label: string }> = [
+  { id: "asosiy", label: "Asosiy" },
+  { id: "tashriflar", label: "Tashriflar" },
+  { id: "izohlar", label: "Izohlar" },
+];
+
+export default function PatientDetailPage() {
+  const params = useParams<{ id: string }>();
+  const patientId = params.id;
+  const { api, loading: authLoading, accessToken } = useAuth();
+  const { show, toast } = useToast();
+  const router = useRouter();
+  const [detail, setDetail] = useState<PatientDetail | null>(null);
+  const [tab, setTab] = useState<TabId>("asosiy");
+  const [editOpen, setEditOpen] = useState(false);
+  const [noteBody, setNoteBody] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async (): Promise<void> => {
+    setDetail(await api.getPatient(patientId));
+  }, [api, patientId]);
+
+  useEffect(() => {
+    if (authLoading || !accessToken) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        await reload();
+      } catch (err) {
+        if (!cancelled) {
+          show(
+            "danger",
+            err instanceof ApiError && err.status === 404
+              ? "Bemor topilmadi."
+              : "Bemorni yuklab bo'lmadi.",
+          );
+          router.replace("/patients");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, accessToken, reload, show, router]);
+
+  async function addNote(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (!noteBody.trim()) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.addPatientNote(patientId, { body: noteBody.trim() });
+      setNoteBody("");
+      await reload();
+      show("success", "Izoh qo'shildi.");
+    } catch {
+      show("danger", "Izohni saqlab bo'lmadi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeNote(noteId: string): Promise<void> {
+    setBusy(true);
+    try {
+      await api.deletePatientNote(patientId, noteId);
+      await reload();
+      show("success", "Izoh o'chirildi.");
+    } catch {
+      show("danger", "Izohni o'chirib bo'lmadi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!detail) {
+    return (
+      <AppShell title="Bemor kartasi">
+        {toast}
+        <div className="shifo-empty">Yuklanmoqda…</div>
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell title="Bemor kartasi">
+      {toast}
+      <div className="shifo-patient-detail">
+        <Link href="/patients" className="shifo-back">
+          <ArrowLeft size={20} strokeWidth={2} aria-hidden="true" />
+          Bemorlar
+        </Link>
+
+        <header className="shifo-patient-hero">
+          <span className="shifo-patient-avatar shifo-patient-avatar-lg" aria-hidden="true">
+            {patientInitials(detail.fullName)}
+          </span>
+          <div className="shifo-patient-hero-text">
+            <h2>{detail.fullName}</h2>
+            {detail.phoneE164 ? (
+              <a className="shifo-patient-phone-link" href={`tel:${detail.phoneE164}`}>
+                {formatUzPhoneDisplay(detail.phoneE164)}
+              </a>
+            ) : (
+              <span className="shifo-muted">Telefon yo&apos;q</span>
+            )}
+          </div>
+          <Button type="button" variant="secondary" onClick={() => setEditOpen(true)}>
+            Tahrirlash
+          </Button>
+        </header>
+
+        <div className="shifo-tabs" role="tablist" aria-label="Bemor bo'limlari">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`shifo-tab${tab === item.id ? " shifo-tab-active" : ""}`}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+              {item.id === "izohlar" && detail.notes.length > 0
+                ? ` (${detail.notes.length})`
+                : ""}
+            </button>
+          ))}
+        </div>
+
+        {tab === "asosiy" ? (
+          <div className="shifo-stack">
+            <section className="shifo-detail-block" aria-labelledby="personal-heading">
+              <h3 id="personal-heading">Shaxsiy ma&apos;lumotlar</h3>
+              <dl className="shifo-detail-dl">
+                <div>
+                  <dt>Telefon</dt>
+                  <dd>
+                    {detail.phoneE164 ? (
+                      <a href={`tel:${detail.phoneE164}`}>
+                        {formatUzPhoneDisplay(detail.phoneE164)}
+                      </a>
+                    ) : (
+                      "—"
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Tug&apos;ilgan yil</dt>
+                  <dd>{detail.birthYear ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Jins</dt>
+                  <dd>
+                    {detail.gender === "male"
+                      ? "Erkak"
+                      : detail.gender === "female"
+                        ? "Ayol"
+                        : detail.gender === "other"
+                          ? "Boshqa"
+                          : "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Qarindoshlik</dt>
+                  <dd>{detail.familyRelation ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Qo&apos;shilgan</dt>
+                  <dd>{formatTashkentDateCompact(detail.createdAt)}</dd>
+                </div>
+              </dl>
+            </section>
+
+            {(detail.allergies || detail.medicalNotes) && (
+              <section className="shifo-detail-block" aria-labelledby="medical-heading">
+                <h3 id="medical-heading">Allergiya / tibbiy eslatma</h3>
+                {detail.allergies ? (
+                  <p className="shifo-allergy-banner">
+                    <strong>Allergiya:</strong> {detail.allergies}
+                  </p>
+                ) : null}
+                {detail.medicalNotes ? <p>{detail.medicalNotes}</p> : null}
+              </section>
+            )}
+
+            <section className="shifo-detail-block" aria-labelledby="family-heading">
+              <h3 id="family-heading">Oila a&apos;zolari</h3>
+              {detail.familyMembers.length === 0 ? (
+                <div className="shifo-empty-state shifo-empty-state-compact">
+                  <span className="shifo-empty-state-icon" aria-hidden="true">
+                    <Users size={24} strokeWidth={1.75} />
+                  </span>
+                  <p>Shu raqamda boshqa oila a&apos;zosi yo&apos;q.</p>
+                </div>
+              ) : (
+                <ul className="shifo-family-list">
+                  {detail.familyMembers.map((member) => (
+                    <li key={member.id}>
+                      <Link href={`/patients/${member.id}`} className="shifo-family-row">
+                        <span className="shifo-patient-avatar" aria-hidden="true">
+                          {patientInitials(member.fullName)}
+                        </span>
+                        <span className="shifo-family-row-text">
+                          <strong>{member.fullName}</strong>
+                          <span>{member.familyRelation ?? "Oila a'zosi"}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        ) : null}
+
+        {tab === "tashriflar" ? (
+          <div className="shifo-empty-state">
+            <span className="shifo-empty-state-icon" aria-hidden="true">
+              <CalendarDays size={24} strokeWidth={1.75} />
+            </span>
+            <p>Tashriflar keyingi bosqichda (Qabullar) ulanadi.</p>
+          </div>
+        ) : null}
+
+        {tab === "izohlar" ? (
+          <div className="shifo-stack">
+            <form className="shifo-note-form" onSubmit={(event) => void addNote(event)}>
+              <Field label="Yangi izoh">
+                <Textarea
+                  value={noteBody}
+                  rows={3}
+                  placeholder="Shifokor izohini yozing…"
+                  onChange={(event) => setNoteBody(event.target.value)}
+                />
+              </Field>
+              <Button type="submit" disabled={busy || !noteBody.trim()}>
+                Izoh qo&apos;shish
+              </Button>
+            </form>
+
+            {detail.notes.length === 0 ? (
+              <p className="shifo-muted">Hozircha izoh yo&apos;q.</p>
+            ) : (
+              <ul className="shifo-notes-list">
+                {detail.notes.map((note) => (
+                  <li key={note.id} className="shifo-note-item">
+                    <div className="shifo-note-meta">
+                      <strong>{note.authorName}</strong>
+                      <span>{formatTashkentDateCompact(note.createdAt)}</span>
+                    </div>
+                    <p>{note.body}</p>
+                    <button
+                      type="button"
+                      className="shifo-icon-button"
+                      aria-label="Izohni o'chirish"
+                      disabled={busy}
+                      onClick={() => void removeNote(note.id)}
+                    >
+                      <Trash2 size={18} strokeWidth={1.75} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </div>
+
+      <PatientForm
+        open={editOpen}
+        mode="edit"
+        patient={detail}
+        onClose={() => setEditOpen(false)}
+        onSaved={async () => {
+          show("success", "Bemor yangilandi.");
+          await reload();
+        }}
+      />
+    </AppShell>
+  );
+}

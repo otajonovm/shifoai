@@ -6,6 +6,14 @@ import {
   clinicSettingsSchema,
   clinicSettingsUpdateSchema,
   healthResponseSchema,
+  patientCreateSchema,
+  patientDetailSchema,
+  patientListResponseSchema,
+  patientMergeSchema,
+  patientNoteCreateSchema,
+  patientNoteSchema,
+  patientSchema,
+  patientUpdateSchema,
   serviceCreateSchema,
   serviceSchema,
   serviceUpdateSchema,
@@ -18,6 +26,15 @@ import {
   type ClinicSettings,
   type ClinicSettingsUpdate,
   type HealthResponse,
+  type Patient,
+  type PatientCreate,
+  type PatientDetail,
+  type PatientListQuery,
+  type PatientListResponse,
+  type PatientMerge,
+  type PatientNote,
+  type PatientNoteCreate,
+  type PatientUpdate,
   type Service,
   type ServiceCreate,
   type ServiceUpdate,
@@ -39,6 +56,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message = `Request failed with status ${status}`,
+    readonly body: unknown = undefined,
   ) {
     super(message);
     this.name = "ApiError";
@@ -103,11 +121,19 @@ export class ApiClient {
 
   async updateService(id: string, body: ServiceUpdate): Promise<Service> {
     const payload = serviceUpdateSchema.parse(body);
-    return this.request("PATCH", `/api/v1/clinic/services/${encodeURIComponent(id)}`, serviceSchema, payload);
+    return this.request(
+      "PATCH",
+      `/api/v1/clinic/services/${encodeURIComponent(id)}`,
+      serviceSchema,
+      payload,
+    );
   }
 
   async deleteService(id: string): Promise<{ ok: true }> {
-    const data = await this.requestRaw("DELETE", `/api/v1/clinic/services/${encodeURIComponent(id)}`);
+    const data = await this.requestRaw(
+      "DELETE",
+      `/api/v1/clinic/services/${encodeURIComponent(id)}`,
+    );
     return data as { ok: true };
   }
 
@@ -118,6 +144,67 @@ export class ApiClient {
   async updateWorkingHours(body: WorkingHoursUpdate): Promise<WorkingHoursList> {
     const payload = workingHoursUpdateSchema.parse(body);
     return this.request("PUT", "/api/v1/clinic/working-hours", workingHoursListSchema, payload);
+  }
+
+  async listPatients(query: Partial<PatientListQuery> = {}): Promise<PatientListResponse> {
+    const params = new URLSearchParams();
+    if (query.q) params.set("q", query.q);
+    if (query.filter) params.set("filter", query.filter);
+    if (query.cursor) params.set("cursor", query.cursor);
+    if (query.limit) params.set("limit", String(query.limit));
+    const suffix = params.toString() ? `?${params}` : "";
+    return this.request("GET", `/api/v1/patients${suffix}`, patientListResponseSchema);
+  }
+
+  async getPatient(id: string): Promise<PatientDetail> {
+    return this.request(
+      "GET",
+      `/api/v1/patients/${encodeURIComponent(id)}`,
+      patientDetailSchema,
+    );
+  }
+
+  async createPatient(body: PatientCreate): Promise<Patient> {
+    const payload = patientCreateSchema.parse(body);
+    return this.request("POST", "/api/v1/patients", patientSchema, payload);
+  }
+
+  async updatePatient(id: string, body: PatientUpdate): Promise<Patient> {
+    const payload = patientUpdateSchema.parse(body);
+    return this.request(
+      "PATCH",
+      `/api/v1/patients/${encodeURIComponent(id)}`,
+      patientSchema,
+      payload,
+    );
+  }
+
+  async mergePatient(id: string, body: PatientMerge): Promise<Patient> {
+    const payload = patientMergeSchema.parse(body);
+    return this.request(
+      "POST",
+      `/api/v1/patients/${encodeURIComponent(id)}/merge`,
+      patientSchema,
+      payload,
+    );
+  }
+
+  async addPatientNote(id: string, body: PatientNoteCreate): Promise<PatientNote> {
+    const payload = patientNoteCreateSchema.parse(body);
+    return this.request(
+      "POST",
+      `/api/v1/patients/${encodeURIComponent(id)}/notes`,
+      patientNoteSchema,
+      payload,
+    );
+  }
+
+  async deletePatientNote(id: string, noteId: string): Promise<{ ok: true }> {
+    const data = await this.requestRaw(
+      "DELETE",
+      `/api/v1/patients/${encodeURIComponent(id)}/notes/${encodeURIComponent(noteId)}`,
+    );
+    return data as { ok: true };
   }
 
   private async request<T>(
@@ -149,17 +236,34 @@ export class ApiClient {
     });
     if (!response.ok) {
       let message = `Request failed with status ${response.status}`;
+      let errorBody: unknown;
       try {
-        const payload = (await response.json()) as { message?: unknown };
+        errorBody = await response.json();
+        const payload = errorBody as { message?: unknown };
         if (typeof payload.message === "string" && payload.message.trim()) {
           message = payload.message;
         } else if (Array.isArray(payload.message) && typeof payload.message[0] === "string") {
           message = payload.message[0];
+        } else if (
+          payload.message &&
+          typeof payload.message === "object" &&
+          payload.message !== null &&
+          "code" in payload.message
+        ) {
+          errorBody = payload.message;
+          message = String((payload.message as { code: string }).code);
+        } else if (
+          errorBody &&
+          typeof errorBody === "object" &&
+          errorBody !== null &&
+          "code" in errorBody
+        ) {
+          message = String((errorBody as { code: string }).code);
         }
       } catch {
         // Keep default message when body is empty or non-JSON.
       }
-      throw new ApiError(response.status, message);
+      throw new ApiError(response.status, message, errorBody);
     }
     return response.json();
   }

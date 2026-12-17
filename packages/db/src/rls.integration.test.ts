@@ -77,6 +77,36 @@ suite("RLS isolates clinics for shifo_app", () => {
     expect(visible.length).toBeGreaterThan(0);
   });
 
+  it("blocks Clinic A from reading Clinic B patients", async () => {
+    await withClinic(owner, CLINIC_B, async (tx) => {
+      await tx.patient.upsert({
+        where: { id: "patb02rls" },
+        create: {
+          id: "patb02rls",
+          clinicId: CLINIC_B,
+          fullName: "RLS Patient B",
+          phoneE164: "+998908888777",
+          familyRelation: "O'zi",
+        },
+        update: { fullName: "RLS Patient B" },
+      });
+    });
+
+    const leaked = await withClinic(app, CLINIC_A, async (tx) =>
+      tx.patient.findMany({ where: { id: "patb02rls" } }),
+    );
+    expect(leaked).toEqual([]);
+
+    const visible = await withClinic(app, CLINIC_B, async (tx) =>
+      tx.patient.findMany({ where: { id: "patb02rls" } }),
+    );
+    expect(visible).toHaveLength(1);
+
+    await withClinic(owner, CLINIC_B, async (tx) => {
+      await tx.patient.deleteMany({ where: { id: "patb02rls" } });
+    });
+  });
+
   it("revokes refresh family when rotated token is reused", async () => {
     const user = await withClinic(owner, CLINIC_A, async (tx) =>
       tx.user.findFirst({ where: { clinicId: CLINIC_A } }),

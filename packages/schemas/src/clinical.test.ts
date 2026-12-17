@@ -1,29 +1,72 @@
 import { expect, it } from "vitest";
-import { patientSchema } from "./clinical.js";
-import { dashboardShellSchema } from "./surface.js";
+import {
+  appointmentSchema,
+  conversationSchema,
+  patientCreateSchema,
+  patientSchema,
+} from "./clinical.js";
 
-it("allows the same phone on two patient records", () => {
-  const shared = "+998901112233";
-  const base = {
-    clinicId: "clinic01",
+it("allows the same phoneE164 on two patient records for a family", () => {
+  const shared = "+998901234567";
+  const mother = patientSchema.parse({
+    id: "p1",
+    clinicId: "c1",
     branchId: null,
-    fullName: "Bemor",
+    fullName: "Dilnoza Karimova",
     phoneE164: shared,
+    birthYear: 1988,
+    gender: "female",
+    allergies: null,
+    medicalNotes: null,
+    familyRelation: "O'zi",
     mergedIntoId: null,
     mergedAt: null,
-  };
-  const first = patientSchema.parse({ ...base, id: "patient_1" });
-  const second = patientSchema.parse({ ...base, id: "patient_2" });
-  expect(first.phoneE164).toBe(second.phoneE164);
+    notesCount: 0,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const child = patientSchema.parse({
+    ...mother,
+    id: "p2",
+    fullName: "Sardor Karimov",
+    birthYear: 2015,
+    gender: "male",
+    familyRelation: "Farzand",
+  });
+  expect(mother.phoneE164).toBe(child.phoneE164);
 });
 
-it("describes the web shell in Uzbek Latin", () => {
+it("requires allowFamilyDuplicate default false on create", () => {
+  const created = patientCreateSchema.parse({
+    fullName: "Aziza",
+    phoneE164: "+998901112233",
+  });
+  expect(created.allowFamilyDuplicate).toBe(false);
+});
+
+it("accepts PR-2 appointment and PR-3 conversation DTOs", () => {
   expect(
-    dashboardShellSchema.parse({
-      product: "ShifoAI",
-      locale: "uz-Latn",
-      surface: "admin",
-      apiConfigured: false,
-    }).locale,
-  ).toBe("uz-Latn");
+    appointmentSchema.parse({
+      id: "a1",
+      clinicId: "c1",
+      patientId: "p1",
+      serviceId: "s1",
+      startAt: "2026-01-02T09:00:00.000Z",
+      endAt: "2026-01-02T09:30:00.000Z",
+      status: "yangi",
+      source: "manual",
+      notes: null,
+    }).status,
+  ).toBe("yangi");
+
+  expect(
+    conversationSchema.parse({
+      id: "cv1",
+      clinicId: "c1",
+      patientId: "p1",
+      channel: "telegram_business",
+      status: "ai_active",
+      lastMessageAt: "2026-01-02T10:00:00.000Z",
+    }).channel,
+  ).toBe("telegram_business");
 });
