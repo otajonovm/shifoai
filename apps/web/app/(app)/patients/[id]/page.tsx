@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, CalendarDays, Trash2, Users } from "lucide-react";
-import type { PatientDetail } from "@shifoai/schemas";
-import { Button, Field, Textarea } from "@shifoai/ui";
+import { ArrowLeft, CalendarDays, Plus, Trash2, Users } from "lucide-react";
+import type { Appointment, PatientDetail } from "@shifoai/schemas";
+import { UI_STATUS_LABEL } from "@shifoai/schemas";
+import { Badge, Button, Field, Textarea } from "@shifoai/ui";
 import { ApiError } from "@shifoai/api-client";
 import { AppShell } from "../../../../components/app-shell";
+import { AppointmentForm } from "../../../../components/appointment-form";
 import { PatientForm } from "../../../../components/patient-form";
 import { useToast } from "../../../../components/use-toast";
 import { useAuth } from "../../../../lib/auth-context";
+import { formatTashkentTime } from "../../../../lib/appointment-time";
 import { formatTashkentDateCompact } from "../../../../lib/date-uz";
 import { patientInitials } from "../../../../lib/patient-greeting";
 import { formatUzPhoneDisplay } from "../../../../lib/phone-uz";
@@ -30,13 +33,20 @@ export default function PatientDetailPage() {
   const { show, toast } = useToast();
   const router = useRouter();
   const [detail, setDetail] = useState<PatientDetail | null>(null);
+  const [visits, setVisits] = useState<Appointment[]>([]);
   const [tab, setTab] = useState<TabId>("asosiy");
   const [editOpen, setEditOpen] = useState(false);
+  const [apptOpen, setApptOpen] = useState(false);
   const [noteBody, setNoteBody] = useState("");
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async (): Promise<void> => {
     setDetail(await api.getPatient(patientId));
+  }, [api, patientId]);
+
+  const reloadVisits = useCallback(async (): Promise<void> => {
+    const result = await api.listAppointments({ patientId });
+    setVisits(result.items);
   }, [api, patientId]);
 
   useEffect(() => {
@@ -47,6 +57,7 @@ export default function PatientDetailPage() {
     void (async () => {
       try {
         await reload();
+        await reloadVisits();
       } catch (err) {
         if (!cancelled) {
           show(
@@ -62,7 +73,7 @@ export default function PatientDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, accessToken, reload, show, router]);
+  }, [authLoading, accessToken, reload, reloadVisits, show, router]);
 
   async function addNote(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -237,11 +248,37 @@ export default function PatientDetailPage() {
         ) : null}
 
         {tab === "tashriflar" ? (
-          <div className="shifo-empty-state">
-            <span className="shifo-empty-state-icon" aria-hidden="true">
-              <CalendarDays size={24} strokeWidth={1.75} />
-            </span>
-            <p>Tashriflar keyingi bosqichda (Qabullar) ulanadi.</p>
+          <div className="shifo-stack">
+            <div className="shifo-card-head">
+              <h3>Tashriflar</h3>
+              <Button type="button" className="shifo-button-sm" onClick={() => setApptOpen(true)}>
+                <Plus size={16} aria-hidden="true" />
+                Yangi qabul
+              </Button>
+            </div>
+            {visits.length === 0 ? (
+              <div className="shifo-empty-state">
+                <span className="shifo-empty-state-icon" aria-hidden="true">
+                  <CalendarDays size={24} strokeWidth={1.75} />
+                </span>
+                <p>Bu bemorda hali tashrif yo&apos;q.</p>
+              </div>
+            ) : (
+              <ul className="shifo-visit-list">
+                {visits.map((visit) => (
+                  <li key={visit.id} className="shifo-visit-row">
+                    <div>
+                      <strong>
+                        {formatTashkentDateCompact(visit.startAt)} ·{" "}
+                        {formatTashkentTime(visit.startAt)}
+                      </strong>
+                      <span className="shifo-muted">{visit.serviceName ?? "Xizmat"}</span>
+                    </div>
+                    <Badge tone={visit.status}>{UI_STATUS_LABEL[visit.status]}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         ) : null}
 
@@ -297,6 +334,15 @@ export default function PatientDetailPage() {
         onSaved={async () => {
           show("success", "Bemor yangilandi.");
           await reload();
+        }}
+      />
+      <AppointmentForm
+        open={apptOpen}
+        initialPatientId={detail.id}
+        onClose={() => setApptOpen(false)}
+        onSaved={async () => {
+          show("success", "Qabul qo‘shildi.");
+          await reloadVisits();
         }}
       />
     </AppShell>

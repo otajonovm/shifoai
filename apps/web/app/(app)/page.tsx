@@ -2,27 +2,47 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
-import { CalendarDays, MessageCircle, Search } from "lucide-react";
-import { Card, Input } from "@shifoai/ui";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { CalendarDays, MessageCircle, Plus, Search } from "lucide-react";
+import type { Appointment, TodayDashboardResponse } from "@shifoai/schemas";
+import { UI_STATUS_LABEL } from "@shifoai/schemas";
+import { Badge, Button, Card, Input } from "@shifoai/ui";
 import { AppShell } from "../../components/app-shell";
+import { AppointmentForm } from "../../components/appointment-form";
+import { useToast } from "../../components/use-toast";
+import { formatTashkentTime } from "../../lib/appointment-time";
 import { formatTashkentDateShort } from "../../lib/date-uz";
 import { greetingName } from "../../lib/patient-greeting";
 import { useAuth } from "../../lib/auth-context";
 
-const KPIS = [
-  { label: "Bugungi qabullar", value: 0, helper: "bugun rejalashtirilgan", desktopOnly: false },
-  { label: "AI javob berdi", value: 0, helper: "bugun", desktopOnly: false },
-  { label: "Qaytgan bemorlar", value: 0, helper: "shu hafta", desktopOnly: false },
-  { label: "Kelmadi", value: 0, helper: "bugun", desktopOnly: false },
-  { label: "Uzatilgan", value: 0, helper: "sizni kutmoqda", desktopOnly: true },
-] as const;
-
 export default function TodayPage() {
-  const { user } = useAuth();
+  const { user, api, loading: authLoading, accessToken } = useAuth();
   const router = useRouter();
+  const { show, toast } = useToast();
   const name = user ? greetingName(user.fullName) : "";
   const [homeQuery, setHomeQuery] = useState("");
+  const [dashboard, setDashboard] = useState<TodayDashboardResponse | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+
+  const reload = useCallback(async (): Promise<void> => {
+    setDashboard(await api.getTodayDashboard());
+  }, [api]);
+
+  useEffect(() => {
+    if (authLoading || !accessToken) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const data = await api.getTodayDashboard();
+        if (!cancelled) setDashboard(data);
+      } catch {
+        if (!cancelled) show("danger", "Bugungi ma'lumotni yuklab bo'lmadi.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, accessToken, api, show]);
 
   function onSearchSubmit(event: FormEvent): void {
     event.preventDefault();
@@ -30,8 +50,55 @@ export default function TodayPage() {
     router.push(q ? `/patients?q=${encodeURIComponent(q)}` : "/patients");
   }
 
+  async function setStatus(
+    appointment: Appointment,
+    status: "keldi" | "kelmadi" | "tasdiqlangan" | "bekor",
+  ): Promise<void> {
+    try {
+      await api.updateAppointmentStatus(appointment.id, { status });
+      await reload();
+      show("success", "Holat yangilandi.");
+    } catch {
+      show("danger", "Holatni yangilab bo'lmadi.");
+    }
+  }
+
+  const kpis = [
+    {
+      label: "Bugungi qabullar",
+      value: dashboard?.kpis.totalToday ?? 0,
+      helper: `${dashboard?.kpis.freeSlots ?? 0} ta bo'sh vaqt`,
+      desktopOnly: false,
+    },
+    {
+      label: "Keldi",
+      value: dashboard?.kpis.completed ?? 0,
+      helper: "bugun",
+      desktopOnly: false,
+    },
+    {
+      label: "Kutilmoqda",
+      value: dashboard?.kpis.waiting ?? 0,
+      helper: "tasdiqlangan / yangi",
+      desktopOnly: false,
+    },
+    {
+      label: "Kelmadi",
+      value: dashboard?.kpis.noShow ?? 0,
+      helper: "bugun",
+      desktopOnly: false,
+    },
+    {
+      label: "Bekor",
+      value: dashboard?.kpis.cancelled ?? 0,
+      helper: "bugun",
+      desktopOnly: true,
+    },
+  ] as const;
+
   return (
     <AppShell title="Bosh sahifa">
+      {toast}
       <div className="shifo-stack">
         <div className="shifo-mobile-only">
           <form className="shifo-search" onSubmit={onSearchSubmit}>
@@ -47,14 +114,20 @@ export default function TodayPage() {
           </form>
         </div>
 
-        <div className="shifo-page-head">
-          <h2>{name ? `Xayrli kun, ${name}` : "Xayrli kun"}</h2>
-          <p>{formatTashkentDateShort()}</p>
+        <div className="shifo-page-head shifo-today-head">
+          <div>
+            <h2>{name ? `Xayrli kun, ${name}` : "Xayrli kun"}</h2>
+            <p>{formatTashkentDateShort()} · Toshkent (UTC+5)</p>
+          </div>
+          <Button type="button" onClick={() => setFormOpen(true)}>
+            <Plus size={18} aria-hidden="true" />
+            Yangi qabul
+          </Button>
         </div>
       </div>
 
       <section className="shifo-kpis" aria-label="Tezkor ko'rsatkichlar">
-        {KPIS.map((kpi) => (
+        {kpis.map((kpi) => (
           <Card
             key={kpi.label}
             className={`shifo-kpi${kpi.desktopOnly ? " shifo-kpi-desktop-only" : ""}`}
@@ -74,12 +147,68 @@ export default function TodayPage() {
               Kalendar
             </Link>
           </div>
-          <div className="shifo-empty-state">
-            <span className="shifo-empty-state-icon" aria-hidden="true">
-              <CalendarDays size={24} strokeWidth={1.75} />
-            </span>
-            <p>Hozircha bugungi qabul yo&apos;q. Kalendardan yangi yozuv qo&apos;shing.</p>
-          </div>
+
+          {!dashboard || dashboard.appointments.length === 0 ? (
+            <div className="shifo-empty-state">
+              <span className="shifo-empty-state-icon" aria-hidden="true">
+                <CalendarDays size={24} strokeWidth={1.75} />
+              </span>
+              <p>Hozircha bugungi qabul yo&apos;q. Yangi yozuv qo&apos;shing.</p>
+              <Button type="button" onClick={() => setFormOpen(true)}>
+                + Yangi qabul
+              </Button>
+            </div>
+          ) : (
+            <ul className="shifo-appt-list">
+              {dashboard.appointments.map((appt) => (
+                <li key={appt.id} className="shifo-appt-row">
+                  <div className="shifo-appt-time">
+                    <strong>{formatTashkentTime(appt.startAt)}</strong>
+                    <span>
+                      {appt.serviceDurationMinutes
+                        ? `${appt.serviceDurationMinutes} daq`
+                        : "—"}
+                    </span>
+                  </div>
+                  <div className="shifo-appt-main">
+                    <Link href={`/patients/${appt.patientId}`} className="shifo-appt-name">
+                      {appt.patientName ?? "Bemor"}
+                    </Link>
+                    <span className="shifo-muted">{appt.serviceName ?? "Xizmat"}</span>
+                  </div>
+                  <Badge tone={appt.status}>{UI_STATUS_LABEL[appt.status]}</Badge>
+                  <div className="shifo-appt-actions">
+                    {appt.status !== "keldi" && appt.status !== "bekor" ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="shifo-button-sm"
+                        onClick={() => void setStatus(appt, "keldi")}
+                      >
+                        Keldi
+                      </Button>
+                    ) : null}
+                    {appt.status !== "kelmadi" && appt.status !== "bekor" ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="shifo-button-sm"
+                        onClick={() => void setStatus(appt, "kelmadi")}
+                      >
+                        Kelmadi
+                      </Button>
+                    ) : null}
+                    <Link
+                      href="/chats"
+                      className="shifo-button shifo-button-secondary shifo-button-sm"
+                    >
+                      Chat
+                    </Link>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
         <div className="shifo-home-side">
@@ -110,6 +239,15 @@ export default function TodayPage() {
           </Card>
         </div>
       </div>
+
+      <AppointmentForm
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        onSaved={async () => {
+          show("success", "Qabul saqlandi.");
+          await reload();
+        }}
+      />
     </AppShell>
   );
 }

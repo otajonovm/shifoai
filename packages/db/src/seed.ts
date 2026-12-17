@@ -245,6 +245,7 @@ async function main(): Promise<void> {
       });
     }
 
+    await tx.appointment.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
     await tx.patientNote.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
     await tx.patient.deleteMany({ where: { clinicId: DEMO_CLINIC_ID } });
 
@@ -274,6 +275,174 @@ async function main(): Promise<void> {
           patientId: note.patientId,
           authorId: DEMO_USER_ID,
           body: note.body,
+        },
+      });
+    }
+
+    const serviceRows = await tx.service.findMany({
+      where: { clinicId: DEMO_CLINIC_ID, isActive: true },
+      orderBy: { sortOrder: "asc" },
+    });
+    const byName = Object.fromEntries(serviceRows.map((s) => [s.name, s]));
+
+    const todayParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Tashkent",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const todayMap = Object.fromEntries(
+      todayParts.filter((p) => p.type !== "literal").map((p) => [p.type, p.value]),
+    );
+    const todayYmd = `${todayMap.year}-${todayMap.month}-${todayMap.day}`;
+
+    function at(ymd: string, hm: string): Date {
+      return new Date(`${ymd}T${hm}:00+05:00`);
+    }
+    function addDaysYmd(ymd: string, days: number): string {
+      const base = new Date(`${ymd}T12:00:00+05:00`);
+      base.setUTCDate(base.getUTCDate() + days);
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Tashkent",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(base);
+      const map = Object.fromEntries(
+        parts.filter((p) => p.type !== "literal").map((p) => [p.type, p.value]),
+      );
+      return `${map.year}-${map.month}-${map.day}`;
+    }
+
+    const konsult = byName["Konsultatsiya"]!;
+    const plomba = byName["Plomba"]!;
+    const tozalash = byName["Tish tozalash"]!;
+    const implant = byName["Implant konsultatsiya"]!;
+
+    type SeedAppt = {
+      id: string;
+      patientId: string;
+      serviceId: string;
+      duration: number;
+      ymd: string;
+      hm: string;
+      status: "scheduled" | "confirmed" | "completed" | "cancelled" | "no_show";
+      notes?: string;
+    };
+
+    const seedAppointments: SeedAppt[] = [
+      {
+        id: "appt01today",
+        patientId: "pat01dilnoza",
+        serviceId: plomba.id,
+        duration: plomba.durationMinutes,
+        ymd: todayYmd,
+        hm: "09:00",
+        status: "confirmed",
+        notes: "Plomba nazorati",
+      },
+      {
+        id: "appt02today",
+        patientId: "pat05bobur",
+        serviceId: tozalash.id,
+        duration: tozalash.durationMinutes,
+        ymd: todayYmd,
+        hm: "10:00",
+        status: "confirmed",
+      },
+      {
+        id: "appt03today",
+        patientId: "pat04malika",
+        serviceId: konsult.id,
+        duration: konsult.durationMinutes,
+        ymd: todayYmd,
+        hm: "11:30",
+        status: "scheduled",
+      },
+      {
+        id: "appt04today",
+        patientId: "pat03aziz",
+        serviceId: konsult.id,
+        duration: konsult.durationMinutes,
+        ymd: todayYmd,
+        hm: "14:00",
+        status: "no_show",
+        notes: "Kelmadi — Return",
+      },
+      {
+        id: "appt05today",
+        patientId: "pat06sevara",
+        serviceId: implant.id,
+        duration: implant.durationMinutes,
+        ymd: todayYmd,
+        hm: "16:00",
+        status: "cancelled",
+        notes: "Bemori so'roviga ko'ra bekor",
+      },
+      {
+        id: "appt06today",
+        patientId: "pat02sardor",
+        serviceId: konsult.id,
+        duration: konsult.durationMinutes,
+        ymd: todayYmd,
+        hm: "15:00",
+        status: "completed",
+      },
+      {
+        id: "appt07week",
+        patientId: "pat01dilnoza",
+        serviceId: tozalash.id,
+        duration: tozalash.durationMinutes,
+        ymd: addDaysYmd(todayYmd, 1),
+        hm: "10:00",
+        status: "confirmed",
+      },
+      {
+        id: "appt08week",
+        patientId: "pat04malika",
+        serviceId: plomba.id,
+        duration: plomba.durationMinutes,
+        ymd: addDaysYmd(todayYmd, 2),
+        hm: "09:00",
+        status: "scheduled",
+      },
+      {
+        id: "appt09week",
+        patientId: "pat03aziz",
+        serviceId: konsult.id,
+        duration: konsult.durationMinutes,
+        ymd: addDaysYmd(todayYmd, 3),
+        hm: "11:00",
+        status: "confirmed",
+      },
+      {
+        id: "appt10week",
+        patientId: "pat05bobur",
+        serviceId: tozalash.id,
+        duration: tozalash.durationMinutes,
+        ymd: addDaysYmd(todayYmd, -1),
+        hm: "09:30",
+        status: "completed",
+      },
+    ];
+
+    for (const appt of seedAppointments) {
+      const startsAt = at(appt.ymd, appt.hm);
+      const endsAt = new Date(startsAt.getTime() + appt.duration * 60_000);
+      await tx.appointment.create({
+        data: {
+          id: appt.id,
+          clinicId: DEMO_CLINIC_ID,
+          patientId: appt.patientId,
+          serviceId: appt.serviceId,
+          startsAt,
+          endsAt,
+          bufferMinutes: 5,
+          status: appt.status,
+          source: "manual",
+          notes: appt.notes ?? null,
+          cancelledReason: appt.status === "cancelled" ? "Bemori bekor qildi" : null,
+          createdBy: DEMO_USER_ID,
         },
       });
     }

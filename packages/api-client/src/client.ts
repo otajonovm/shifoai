@@ -1,8 +1,14 @@
 import {
+  appointmentCreateSchema,
+  appointmentListResponseSchema,
+  appointmentSchema,
+  appointmentStatusUpdateSchema,
+  appointmentUpdateSchema,
   authLoginRequestSchema,
   authLogoutResponseSchema,
   authMeResponseSchema,
   authSessionSchema,
+  availableSlotsResponseSchema,
   clinicSettingsSchema,
   clinicSettingsUpdateSchema,
   healthResponseSchema,
@@ -17,12 +23,21 @@ import {
   serviceCreateSchema,
   serviceSchema,
   serviceUpdateSchema,
+  todayDashboardResponseSchema,
   workingHoursListSchema,
   workingHoursUpdateSchema,
+  type Appointment,
+  type AppointmentCreate,
+  type AppointmentListQuery,
+  type AppointmentListResponse,
+  type AppointmentStatusUpdate,
+  type AppointmentUpdate,
   type AuthLoginRequest,
   type AuthLogoutResponse,
   type AuthMeResponse,
   type AuthSession,
+  type AvailableSlotsQuery,
+  type AvailableSlotsResponse,
   type ClinicSettings,
   type ClinicSettingsUpdate,
   type HealthResponse,
@@ -38,6 +53,7 @@ import {
   type Service,
   type ServiceCreate,
   type ServiceUpdate,
+  type TodayDashboardResponse,
   type WorkingHoursList,
   type WorkingHoursUpdate,
 } from "@shifoai/schemas";
@@ -205,6 +221,62 @@ export class ApiClient {
       `/api/v1/patients/${encodeURIComponent(id)}/notes/${encodeURIComponent(noteId)}`,
     );
     return data as { ok: true };
+  }
+
+  async getTodayDashboard(): Promise<TodayDashboardResponse> {
+    return this.request("GET", "/api/v1/dashboard/today", todayDashboardResponseSchema);
+  }
+
+  async listAppointments(
+    query: Partial<AppointmentListQuery> = {},
+  ): Promise<AppointmentListResponse> {
+    const params = new URLSearchParams();
+    if (query.from) params.set("from", query.from);
+    if (query.to) params.set("to", query.to);
+    if (query.patientId) params.set("patientId", query.patientId);
+    if (query.status) params.set("status", query.status);
+    const suffix = params.toString() ? `?${params}` : "";
+    return this.request("GET", `/api/v1/appointments${suffix}`, appointmentListResponseSchema);
+  }
+
+  async getAppointmentSlots(query: AvailableSlotsQuery): Promise<AvailableSlotsResponse> {
+    const params = new URLSearchParams({
+      date: query.date,
+      serviceId: query.serviceId,
+    });
+    return this.request(
+      "GET",
+      `/api/v1/appointments/slots?${params}`,
+      availableSlotsResponseSchema,
+    );
+  }
+
+  async createAppointment(body: AppointmentCreate): Promise<Appointment> {
+    const payload = appointmentCreateSchema.parse(body);
+    return this.request("POST", "/api/v1/appointments", appointmentSchema, payload);
+  }
+
+  async updateAppointment(id: string, body: AppointmentUpdate): Promise<Appointment> {
+    const payload = appointmentUpdateSchema.parse(body);
+    return this.request(
+      "PATCH",
+      `/api/v1/appointments/${encodeURIComponent(id)}`,
+      appointmentSchema,
+      payload,
+    );
+  }
+
+  async updateAppointmentStatus(
+    id: string,
+    body: AppointmentStatusUpdate,
+  ): Promise<Appointment> {
+    const payload = appointmentStatusUpdateSchema.parse(body);
+    return this.request(
+      "PATCH",
+      `/api/v1/appointments/${encodeURIComponent(id)}/status`,
+      appointmentSchema,
+      payload,
+    );
   }
 
   private async request<T>(

@@ -7,6 +7,7 @@ export type BadgeTone =
   | "yangi"
   | "tasdiqlangan"
   | "kutilmoqda"
+  | "keldi"
   | "kelmadi"
   | "bekor";
 

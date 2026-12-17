@@ -14,15 +14,39 @@ export const appointmentStatusSchema = z.enum([
 export type AppointmentStatus = z.infer<typeof appointmentStatusSchema>;
 
 export {
+  appointmentCreateSchema,
+  appointmentListQuerySchema,
+  appointmentListResponseSchema,
   appointmentSchema,
   appointmentSourceSchema,
+  appointmentStatusUpdateSchema,
   appointmentUiStatusSchema,
+  appointmentUpdateSchema,
+  availableSlotsQuerySchema,
+  availableSlotsResponseSchema,
+  dbStatusToUi,
+  slotConflictErrorSchema,
+  todayDashboardResponseSchema,
+  uiStatusToDb,
+  UI_STATUS_LABEL,
 } from "./appointments.js";
 export type {
   Appointment,
+  AppointmentCreate,
+  AppointmentListQuery,
+  AppointmentListResponse,
   AppointmentRecord,
   AppointmentSource,
+  AppointmentStatusUpdate,
   AppointmentUiStatus,
+  AppointmentUpdate,
+  AvailableSlotsQuery,
+  AvailableSlotsResponse,
+  CreateAppointment,
+  RescheduleAppointment,
+  SlotConflictError,
+  TodayDashboardResponse,
+  UpdateAppointmentStatus,
 } from "./appointments.js";
 
 export {
