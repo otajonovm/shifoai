@@ -433,6 +433,8 @@ model ChannelIdentity {
 }
 
 /// Per-clinic Telegram Business (or other) connection.
+/// metadata may hold a short-lived connect code (15 min), its hash, Telegram user id,
+/// isEnabled / canReply, and revokedAt. Never store bot tokens here.
 model ChannelConnection {
   id                   String                  @id @default(cuid())
   clinicId             String                  @map("clinic_id")

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Bot,
@@ -11,15 +12,34 @@ import {
   Receipt,
   Send,
 } from "lucide-react";
+import type { TelegramConnectionStatus } from "@shifoai/schemas";
 import { AppShell } from "../../../components/app-shell";
 import { ListGroup, ListItem, ListRow } from "../../../components/list-row";
 import { useAuth } from "../../../lib/auth-context";
+import { telegramStatusLabel, telegramStatusTone } from "../../../lib/telegram-status";
 
 const SOON = "Tez kunda";
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { logout } = useAuth();
+  const { logout, api, loading: authLoading, accessToken } = useAuth();
+  const [telegramStatus, setTelegramStatus] = useState<TelegramConnectionStatus | null>(null);
+
+  useEffect(() => {
+    if (authLoading || !accessToken) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const connection = await api.getTelegramConnection();
+        if (!cancelled) setTelegramStatus(connection.status);
+      } catch {
+        if (!cancelled) setTelegramStatus("disconnected");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, accessToken, api]);
 
   return (
     <AppShell title="Sozlamalar">
@@ -43,7 +63,13 @@ export default function SettingsPage() {
 
           <ListGroup title="Kanallar">
             <ListItem>
-              <ListRow icon={Send} label="Telegram Business" value={SOON} disabled />
+              <ListRow
+                icon={Send}
+                label="Telegram Business"
+                href="/settings/telegram"
+                badgeLabel={telegramStatus ? telegramStatusLabel(telegramStatus) : "…"}
+                badgeTone={telegramStatus ? telegramStatusTone(telegramStatus) : "neutral"}
+              />
             </ListItem>
             <ListItem>
               <ListRow icon={MessageCircle} label="Doktor boti" value={SOON} disabled />

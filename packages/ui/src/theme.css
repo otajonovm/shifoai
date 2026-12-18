@@ -1001,6 +1001,132 @@ textarea {
   min-width: 0;
 }
 
+.shifo-list-row .shifo-badge {
+  flex: none;
+}
+
+.shifo-tg-lead {
+  margin: 0 0 16px;
+}
+
+.shifo-tg-meta {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.shifo-tg-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shifo-tg-meta dt {
+  color: var(--muted-foreground);
+}
+
+.shifo-tg-meta dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.shifo-tg-steps {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shifo-tg-steps > li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.shifo-tg-step-index {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.shifo-tg-steps h3 {
+  margin: 4px 0 6px;
+  font-size: 1rem;
+}
+
+.shifo-tg-steps p {
+  margin: 0 0 12px;
+}
+
+.shifo-tg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.shifo-tg-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.shifo-tg-code code,
+.shifo-tg-steps code {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.shifo-tg-note {
+  margin: 0;
+  color: var(--accent-fg);
+  background: var(--accent-tint);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+.shifo-tg-manual summary {
+  cursor: pointer;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.shifo-tg-manual form {
+  margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .shifo-tg-meta div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .shifo-tg-meta dd {
+    text-align: left;
+  }
+
+  .shifo-tg-actions > .shifo-button {
+    flex: 1 1 100%;
+  }
+}
+
 /* Services */
 .shifo-service-list {
   margin: 0;

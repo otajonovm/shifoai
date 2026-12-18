@@ -37,6 +37,10 @@ import {
   todayDashboardResponseSchema,
   workingHoursListSchema,
   workingHoursUpdateSchema,
+  telegramConnectTokenResponseSchema,
+  telegramConnectionSchema,
+  telegramConnectionTestSchema,
+  telegramLinkRequestSchema,
   type AiUsageSummary,
   type Appointment,
   type AppointmentCreate,
@@ -79,6 +83,10 @@ import {
   type TodayDashboardResponse,
   type WorkingHoursList,
   type WorkingHoursUpdate,
+  type TelegramConnectTokenResponse,
+  type TelegramConnection,
+  type TelegramConnectionTest,
+  type TelegramLinkRequest,
 } from "@shifoai/schemas";
 
 export interface FetchResponseLike {
@@ -368,6 +376,31 @@ export class ApiClient {
 
   async getAiUsage(): Promise<AiUsageSummary> {
     return this.request("GET", "/api/v1/settings/ai-usage", aiUsageSummarySchema);
+  }
+
+  async getTelegramConnection(): Promise<TelegramConnection> {
+    return this.request("GET", "/api/v1/channels/telegram", telegramConnectionSchema);
+  }
+
+  async createTelegramConnectToken(): Promise<TelegramConnectTokenResponse> {
+    return this.request(
+      "POST",
+      "/api/v1/channels/telegram/connect-token",
+      telegramConnectTokenResponseSchema,
+    );
+  }
+
+  async linkTelegramConnection(body: TelegramLinkRequest): Promise<TelegramConnection> {
+    const payload = telegramLinkRequestSchema.parse(body);
+    return this.request("POST", "/api/v1/channels/telegram/link", telegramConnectionSchema, payload);
+  }
+
+  async testTelegramConnection(): Promise<TelegramConnectionTest> {
+    return this.request("POST", "/api/v1/channels/telegram/test", telegramConnectionTestSchema);
+  }
+
+  async disconnectTelegramConnection(): Promise<TelegramConnection> {
+    return this.request("DELETE", "/api/v1/channels/telegram", telegramConnectionSchema);
   }
 
   private async request<T>(

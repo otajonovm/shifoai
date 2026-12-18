@@ -27,6 +27,23 @@ function displayName(user?: TgUser): string | null {
   return user.username ?? null;
 }
 
+const START_CONNECT = /^\/start(?:@\w+)?\s+connect_([A-Za-z0-9_-]+)/;
+
+function parseStartConnect(message: TgMessage | undefined): TelegramWebhookEvent | null {
+  const text = message?.text ?? "";
+  const match = START_CONNECT.exec(text);
+  const token = match?.[1];
+  const userId = message?.from?.id;
+  if (!token || userId === undefined) return null;
+  return {
+    kind: "start_connect",
+    token,
+    telegramUserId: String(userId),
+    userName: displayName(message?.from),
+    username: message?.from?.username ?? null,
+  };
+}
+
 function asInbound(message: TgMessage, accountId: string): InboundMessage {
   return inboundMessageSchema.parse({
     channel: "telegram",
@@ -69,9 +86,11 @@ export class TelegramBusinessAdapter implements ChannelAdapter {
         id: string;
         user: TgUser;
         is_enabled?: boolean;
+        can_reply?: boolean;
       };
       business_message?: TgMessage;
       edited_business_message?: TgMessage;
+      message?: TgMessage;
     };
 
     if (update.business_connection) {
@@ -81,7 +100,9 @@ export class TelegramBusinessAdapter implements ChannelAdapter {
         businessConnectionId: bc.id,
         userId: String(bc.user.id),
         userName: displayName(bc.user),
+        username: bc.user.username ?? null,
         isEnabled: bc.is_enabled !== false,
+        canReply: bc.can_reply !== false,
       };
     }
 
@@ -98,6 +119,9 @@ export class TelegramBusinessAdapter implements ChannelAdapter {
         inbound: asInbound(update.edited_business_message, "telegram_business"),
       };
     }
+
+    const start = parseStartConnect(update.message);
+    if (start) return start;
 
     return { kind: "ignored" };
   }

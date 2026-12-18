@@ -36,6 +36,7 @@ import {
 import { PRISMA } from "../../common/prisma.module.js";
 import { AiService } from "../ai/ai.service.js";
 import { AppointmentsService } from "../appointments/appointments.service.js";
+import { ChannelsService } from "../channels/channels.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -143,6 +144,7 @@ export class ConversationsService {
     ai: AiService,
     private readonly appointments: AppointmentsService,
     private readonly notifications: NotificationsService,
+    private readonly channels: ChannelsService,
   ) {
     this.channel = createTelegramBusinessAdapterFromEnv();
     this.llm = ai.llm;
@@ -430,36 +432,14 @@ export class ConversationsService {
     return this.channel.verifyWebhookSecret(header);
   }
 
-  async handleTelegramWebhook(raw: unknown): Promise<{ accepted: true; duplicate?: boolean }> {
+  async handleTelegramWebhook(
+    raw: unknown,
+    clinicSlug?: string,
+  ): Promise<{ accepted: true; duplicate?: boolean }> {
     const event = this.channel.parseWebhook(raw);
 
-    if (event.kind === "business_connection") {
-      await this.prisma.$transaction(async () => {
-        // Without clinic slug routing, attach to the seeded demo clinic when present.
-        const clinicId = "clinic01nur";
-        await withClinic(this.prisma, clinicId, async (tx) => {
-          await tx.channelConnection.upsert({
-            where: {
-              clinicId_channel_businessConnectionId: {
-                clinicId,
-                channel: "telegram_business",
-                businessConnectionId: event.businessConnectionId,
-              },
-            },
-            create: {
-              clinicId,
-              channel: "telegram_business",
-              businessConnectionId: event.businessConnectionId,
-              botUsername: event.userName,
-              status: event.isEnabled ? "active" : "disconnected",
-            },
-            update: {
-              status: event.isEnabled ? "active" : "disconnected",
-              botUsername: event.userName,
-            },
-          });
-        });
-      });
+    if (event.kind === "business_connection" || event.kind === "start_connect") {
+      await this.channels.applyTelegramWebhook(event, clinicSlug);
       return { accepted: true };
     }
 
@@ -473,7 +453,14 @@ export class ConversationsService {
   private async ingestTelegramInbound(
     inbound: InboundMessage,
   ): Promise<{ accepted: true; duplicate?: boolean }> {
-    const clinicId = "clinic01nur";
+    const resolved = inbound.businessConnectionId
+      ? await this.channels.resolveClinicIdByBusinessConnection(inbound.businessConnectionId)
+      : null;
+    const clinicId = resolved ?? "clinic01nur";
+    const skipAutomation = !(await this.channels.allowsAutomation(
+      clinicId,
+      inbound.businessConnectionId ?? null,
+    ));
     const prepared = await withClinic(this.prisma, clinicId, async (tx) => {
       if (inbound.externalMessageId) {
         const existing = await tx.message.findFirst({
@@ -517,6 +504,7 @@ export class ConversationsService {
       externalUserName: inbound.externalUserName ?? null,
       channel: "telegram_business",
       businessConnectionId: inbound.businessConnectionId ?? null,
+      skipAutomation,
     });
 
     return { accepted: true };
@@ -531,6 +519,7 @@ export class ConversationsService {
     channel: "telegram_business" | "demo";
     businessConnectionId?: string | null;
     actorId?: string;
+    skipAutomation?: boolean;
   }): Promise<void> {
     const saved = await withClinic(this.prisma, params.clinicId, async (tx) => {
       const conversation = await tx.conversation.findFirst({
@@ -583,6 +572,7 @@ export class ConversationsService {
     });
 
     if (!saved) return;
+    if (params.skipAutomation) return;
 
     const patientLabel =
       saved.conversation.patient?.fullName ?? saved.conversation.externalUserName ?? "Bemor";
