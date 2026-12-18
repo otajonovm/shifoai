@@ -73,5 +73,40 @@ it("parses Telegram Business webhook and verifies secret", () => {
       is_enabled: true,
     },
   });
-  expect(link).toMatchObject({ kind: "business_connection", businessConnectionId: "bc_link" });
+  expect(link).toMatchObject({
+    kind: "business_connection",
+    businessConnectionId: "bc_link",
+    canReply: true,
+    isEnabled: true,
+  });
+
+  const paused = adapter.parseWebhook({
+    business_connection: {
+      id: "bc_off",
+      user: { id: 2, username: "dr" },
+      is_enabled: false,
+      can_reply: false,
+    },
+  });
+  expect(paused).toMatchObject({
+    kind: "business_connection",
+    isEnabled: false,
+    canReply: false,
+    username: "dr",
+  });
+
+  const start = adapter.parseWebhook({
+    message: {
+      message_id: 1,
+      text: "/start connect_abc_DEF-123",
+      from: { id: 9, first_name: "Dr", username: "dr_a" },
+      chat: { id: 9 },
+    },
+  });
+  expect(start).toMatchObject({
+    kind: "start_connect",
+    token: "abc_DEF-123",
+    telegramUserId: "9",
+    username: "dr_a",
+  });
 });

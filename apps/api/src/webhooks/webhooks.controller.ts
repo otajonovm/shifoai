@@ -30,11 +30,15 @@ export class WebhooksController {
   @Post("telegram/:clinicSlug")
   @HttpCode(200)
   async telegramForClinic(
-    @Param("clinicSlug") _clinicSlug: string,
+    @Param("clinicSlug") clinicSlug: string,
     @Headers("x-telegram-bot-api-secret-token") secret: string | undefined,
     @Body() body: unknown,
   ): Promise<WebhookAck> {
-    return this.telegram(secret, body);
+    if (!this.conversations.verifyTelegramSecret(secret)) {
+      throw new UnauthorizedException("Invalid Telegram webhook secret");
+    }
+    await this.conversations.handleTelegramWebhook(body, clinicSlug);
+    return webhookAckSchema.parse({ accepted: true });
   }
 
   @Post(":channel")

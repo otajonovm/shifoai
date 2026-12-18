@@ -42,7 +42,16 @@ export type TelegramWebhookEvent =
       businessConnectionId: string;
       userId: string;
       userName: string | null;
+      username: string | null;
       isEnabled: boolean;
+      canReply: boolean;
+    }
+  | {
+      kind: "start_connect";
+      token: string;
+      telegramUserId: string;
+      userName: string | null;
+      username: string | null;
     }
   | {
       kind: "business_message" | "edited_business_message";

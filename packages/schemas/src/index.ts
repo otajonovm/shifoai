@@ -186,3 +186,22 @@ export type {
 } from "./clinic.js";
 export { appSurfaceSchema, dashboardShellSchema } from "./surface.js";
 export type { AppSurface, DashboardShell } from "./surface.js";
+export {
+  telegramAccountSchema,
+  telegramBusinessConnectionIdSchema,
+  telegramConnectTokenResponseSchema,
+  telegramConnectionSchema,
+  telegramConnectionStatusSchema,
+  telegramConnectionTestSchema,
+  telegramLinkRequestSchema,
+  telegramPendingLinkSchema,
+} from "./channels.js";
+export type {
+  TelegramAccount,
+  TelegramConnectTokenResponse,
+  TelegramConnection,
+  TelegramConnectionStatus,
+  TelegramConnectionTest,
+  TelegramLinkRequest,
+  TelegramPendingLink,
+} from "./channels.js";

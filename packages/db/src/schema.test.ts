@@ -90,6 +90,15 @@ it("documents RLS and the shifo_admin role", () => {
     expect(schema).toContain(`@@map("${table}")`);
   }
   expect(schema).toContain('@@map("channel_connections")');
+  const lookup = readPackageFile(
+    "prisma/migrations/20251218100000_telegram_connect_lookup/migration.sql",
+  );
+  expect(lookup).toContain("SECURITY DEFINER");
+  expect(lookup).toContain("telegram_lookup_connect_token");
+  expect(lookup).toContain(
+    "GRANT EXECUTE ON FUNCTION telegram_lookup_connect_token(text) TO shifo_app",
+  );
+  expect(lookup).not.toContain("BYPASSRLS");
   expect(modelBlock(schema, "Conversation")).toMatch(/status\s+ConversationStatus/);
   expect(modelBlock(schema, "Message")).toMatch(/senderType\s+MessageSenderType/);
 });

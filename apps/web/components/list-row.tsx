@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { Badge, type BadgeTone } from "@shifoai/ui";
 
 interface ListRowProps {
   icon: LucideIcon;
   label: string;
   value?: string;
+  badgeLabel?: string;
+  badgeTone?: BadgeTone;
   href?: string;
   onClick?: () => void;
   disabled?: boolean;
@@ -17,6 +20,8 @@ export function ListRow({
   icon: Icon,
   label,
   value,
+  badgeLabel,
+  badgeTone = "neutral",
   href,
   onClick,
   disabled = false,
@@ -28,6 +33,7 @@ export function ListRow({
     <>
       <Icon className="shifo-list-row-icon" size={24} strokeWidth={1.75} aria-hidden="true" />
       <span className="shifo-list-row-label">{label}</span>
+      {badgeLabel ? <Badge tone={badgeTone}>{badgeLabel}</Badge> : null}
       {value ? <span className="shifo-list-row-value">{value}</span> : null}
       {hideChevron || disabled ? null : (
         <ChevronRight className="shifo-list-row-chevron" size={24} strokeWidth={1.75} aria-hidden="true" />
