@@ -1,3 +1,4 @@
+import { readBusinessConnectionFlags } from "./business-connection.js";
 import {
   defaultTelegramCapabilities,
   inboundMessageSchema,
@@ -87,6 +88,7 @@ export class TelegramBusinessAdapter implements ChannelAdapter {
         user: TgUser;
         is_enabled?: boolean;
         can_reply?: boolean;
+        rights?: { can_reply?: boolean };
       };
       business_message?: TgMessage;
       edited_business_message?: TgMessage;
@@ -95,14 +97,15 @@ export class TelegramBusinessAdapter implements ChannelAdapter {
 
     if (update.business_connection) {
       const bc = update.business_connection;
+      const flags = readBusinessConnectionFlags(bc);
       return {
         kind: "business_connection",
         businessConnectionId: bc.id,
         userId: String(bc.user.id),
         userName: displayName(bc.user),
         username: bc.user.username ?? null,
-        isEnabled: bc.is_enabled !== false,
-        canReply: bc.can_reply !== false,
+        isEnabled: flags.isEnabled,
+        canReply: flags.canReply,
       };
     }
 

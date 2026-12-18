@@ -207,8 +207,7 @@ it("explains demo mode without calling Telegram when the bot token is missing", 
   expect(fetchFn).not.toHaveBeenCalled();
 });
 
-it("verifies the bot and business connection when a token is configured", async () => {
-  vi.stubEnv("TELEGRAM_BOT_TOKEN", "123:test");
+function stubTelegram(businessConnection: Record<string, unknown>) {
   const methods: string[] = [];
   vi.stubGlobal("fetch", async (input: string) => {
     const url = String(input);
@@ -217,17 +216,17 @@ it("verifies the bot and business connection when a token is configured", async 
     if (url.endsWith("/getMe")) {
       return { ok: true, json: async () => ({ ok: true, result: { username: "shifo_bot" } }) };
     }
-    return {
-      ok: true,
-      json: async () => ({
-        ok: true,
-        result: {
-          is_enabled: true,
-          can_reply: true,
-          user: { id: 77, first_name: "Madina", username: "dr_madina" },
-        },
-      }),
-    };
+    return { ok: true, json: async () => ({ ok: true, result: businessConnection }) };
+  });
+  return methods;
+}
+
+it("verifies the bot and business connection when a token is configured", async () => {
+  vi.stubEnv("TELEGRAM_BOT_TOKEN", "123:test");
+  const methods = stubTelegram({
+    is_enabled: true,
+    can_reply: true,
+    user: { id: 77, first_name: "Madina", username: "dr_madina" },
   });
   const { service } = createHarness();
   await service.linkManual("clinica01", "user_a", { businessConnectionId: "BcReal123" });
@@ -239,6 +238,86 @@ it("verifies the bot and business connection when a token is configured", async 
   expect(result.businessConnectionOk).toBe(true);
   expect(result.message).toMatch(/tasdiqlandi/);
   expect(methods).toEqual(["getMe", "getBusinessConnection"]);
+});
+
+it("persists Bot API 9 rights so a paused connection becomes connected", async () => {
+  vi.stubEnv("TELEGRAM_BOT_TOKEN", "123:test");
+  stubTelegram({
+    is_enabled: true,
+    rights: { can_reply: true, can_read_messages: true },
+    user: { id: 77, first_name: "Madina", username: "dr_madina" },
+  });
+  const { service, rows } = createHarness();
+  await service.linkManual("clinica01", "user_a", { businessConnectionId: "BcReal123" });
+  await service.applyTelegramWebhook(businessEvent({ isEnabled: false, canReply: false }));
+  expect((await service.getStatus("clinica01")).status).toBe("disabled");
+  expect((await service.getStatus("clinica01")).canReply).toBe(false);
+
+  const result = await service.testConnection("clinica01");
+  const status = await service.getStatus("clinica01");
+  const row = rows.find((item) => item.clinicId === "clinica01");
+
+  expect(result.ok).toBe(true);
+  expect(result.businessConnectionOk).toBe(true);
+  expect(result.status).toBe("connected");
+  expect(result.message).toMatch(/tasdiqlandi/);
+  expect(status.status).toBe("connected");
+  expect(status.canReply).toBe(true);
+  expect(status.isEnabled).toBe(true);
+  expect(row?.status).toBe("active");
+  expect(row?.metadata["canReply"]).toBe(true);
+  expect(row?.metadata["isEnabled"]).toBe(true);
+  expect(row?.metadata["paused"]).toBe(false);
+  await expect(service.allowsAutomation("clinica01", "BcReal123")).resolves.toBe(true);
+});
+
+it("persists rights.can_reply when a legacy can_reply false is also present", async () => {
+  vi.stubEnv("TELEGRAM_BOT_TOKEN", "123:test");
+  stubTelegram({
+    is_enabled: true,
+    can_reply: false,
+    rights: { can_reply: true },
+    user: { id: 77, first_name: "Madina", username: "dr_madina" },
+  });
+  const { service, rows } = createHarness();
+  await service.linkManual("clinica01", "user_a", { businessConnectionId: "BcReal123" });
+  await service.applyTelegramWebhook(businessEvent({ isEnabled: true, canReply: false }));
+
+  const result = await service.testConnection("clinica01");
+  const row = rows.find((item) => item.clinicId === "clinica01");
+
+  expect(result.ok).toBe(true);
+  expect(result.status).toBe("connected");
+  expect(row?.status).toBe("active");
+  expect(row?.metadata["canReply"]).toBe(true);
+  expect(row?.metadata["isEnabled"]).toBe(true);
+});
+
+it("persists a disabled connection when Telegram reports is_enabled or can_reply false", async () => {
+  vi.stubEnv("TELEGRAM_BOT_TOKEN", "123:test");
+  stubTelegram({
+    is_enabled: false,
+    can_reply: false,
+    user: { id: 77, first_name: "Madina", username: "dr_madina" },
+  });
+  const { service, rows } = createHarness();
+  await service.linkManual("clinica01", "user_a", { businessConnectionId: "BcReal123" });
+
+  const result = await service.testConnection("clinica01");
+  const status = await service.getStatus("clinica01");
+  const row = rows.find((item) => item.clinicId === "clinica01");
+
+  expect(result.ok).toBe(false);
+  expect(result.businessConnectionOk).toBe(false);
+  expect(result.message).toMatch(/to'xtatgan/);
+  expect(status.status).toBe("disabled");
+  expect(status.canReply).toBe(false);
+  expect(status.isEnabled).toBe(false);
+  expect(row?.status).toBe("disconnected");
+  expect(row?.metadata["canReply"]).toBe(false);
+  expect(row?.metadata["isEnabled"]).toBe(false);
+  expect(row?.metadata["paused"]).toBe(true);
+  await expect(service.allowsAutomation("clinica01", "BcReal123")).resolves.toBe(false);
 });
 
 it("resolves connect tokens from the database lookup when process memory misses", async () => {

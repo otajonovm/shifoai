@@ -80,6 +80,36 @@ it("parses Telegram Business webhook and verifies secret", () => {
     isEnabled: true,
   });
 
+  const rights = adapter.parseWebhook({
+    business_connection: {
+      id: "bc_rights",
+      user: { id: 3, first_name: "Dr" },
+      is_enabled: true,
+      rights: { can_reply: true, can_read_messages: true },
+    },
+  });
+  expect(rights).toMatchObject({
+    kind: "business_connection",
+    businessConnectionId: "bc_rights",
+    isEnabled: true,
+    canReply: true,
+  });
+
+  const staleFalse = adapter.parseWebhook({
+    business_connection: {
+      id: "bc_stale",
+      user: { id: 4, first_name: "Dr" },
+      is_enabled: true,
+      can_reply: false,
+      rights: { can_reply: true },
+    },
+  });
+  expect(staleFalse).toMatchObject({
+    kind: "business_connection",
+    isEnabled: true,
+    canReply: true,
+  });
+
   const paused = adapter.parseWebhook({
     business_connection: {
       id: "bc_off",
@@ -93,6 +123,20 @@ it("parses Telegram Business webhook and verifies secret", () => {
     isEnabled: false,
     canReply: false,
     username: "dr",
+  });
+
+  const replyOff = adapter.parseWebhook({
+    business_connection: {
+      id: "bc_noreply",
+      user: { id: 6, username: "dr" },
+      is_enabled: true,
+      rights: { can_read_messages: true },
+    },
+  });
+  expect(replyOff).toMatchObject({
+    kind: "business_connection",
+    isEnabled: true,
+    canReply: false,
   });
 
   const start = adapter.parseWebhook({

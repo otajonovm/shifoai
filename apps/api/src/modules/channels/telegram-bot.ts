@@ -1,3 +1,5 @@
+import { readBusinessConnectionFlags } from "@shifoai/channels";
+
 export function readBotToken(env: NodeJS.ProcessEnv = process.env): string {
   return env["TELEGRAM_BOT_TOKEN"]?.trim() || env["TELEGRAM_BUSINESS_BOT_TOKEN"]?.trim() || "";
 }
@@ -19,8 +21,6 @@ export interface TelegramBusinessSnapshot {
 export function readBusinessSnapshot(result: unknown): TelegramBusinessSnapshot | null {
   if (!result || typeof result !== "object") return null;
   const row = result as {
-    is_enabled?: unknown;
-    can_reply?: unknown;
     user?: { id?: unknown; first_name?: unknown; last_name?: unknown; username?: unknown };
   };
   const user = row.user;
@@ -29,9 +29,10 @@ export function readBusinessSnapshot(result: unknown): TelegramBusinessSnapshot 
   const last = typeof user?.last_name === "string" ? user.last_name : "";
   const username = typeof user?.username === "string" ? user.username : null;
   const display = [first, last].filter(Boolean).join(" ");
+  const flags = readBusinessConnectionFlags(result);
   return {
-    isEnabled: row.is_enabled !== false,
-    canReply: row.can_reply !== false,
+    isEnabled: flags.isEnabled,
+    canReply: flags.canReply,
     userId,
     displayName: display || username,
     username,
