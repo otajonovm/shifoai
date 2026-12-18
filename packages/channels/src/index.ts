@@ -1,3 +1,5 @@
+export { readBusinessConnectionFlags } from "./business-connection.js";
+export type { BusinessConnectionFlags } from "./business-connection.js";
 export {
   createTelegramBusinessAdapterFromEnv,
   TelegramBusinessAdapter,
