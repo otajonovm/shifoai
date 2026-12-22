@@ -30,10 +30,32 @@ export {
   type PiiMaskResult,
 } from "./mask.js";
 export {
+  buildMaskedHistoryContents,
+  type HistoryMessage,
+  type MaskedHistory,
+} from "./history.js";
+export {
+  MAX_TOOL_ROUNDS,
+  runToolCallingLoop,
+  sanitizePatientReply,
+  type ToolFunctionResponse,
+  type ToolLoopResult,
+} from "./conversation-loop.js";
+export {
+  buildDentalAdminSystemPrompt,
   buildUserTurn,
+  DENTAL_ADMIN_SYSTEM_PROMPT,
+  fallbackAdminReply,
+  formatClinicClock,
+  handoffAdminReply,
+  type ClinicAdminContext,
+  type ClinicClock,
+  type ClinicServiceContext,
+  type ClinicWorkingHoursContext,
+} from "./prompt.js";
+export {
   createAiProviderFromEnv,
   DEFAULT_GEMINI_MODEL,
-  DENTAL_ADMIN_SYSTEM_PROMPT,
   GeminiAiProvider,
   MockAiProvider,
   UnconfiguredLlmAdapter,
@@ -42,6 +64,8 @@ export {
   type LlmAdapter,
   type LlmCompletion,
   type LlmCompletionRequest,
+  type LlmContentTurn,
+  type LlmGeminiPart,
   type LlmMessage,
   type SttAdapter,
   type SttRequest,

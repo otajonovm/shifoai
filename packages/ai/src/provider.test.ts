@@ -68,6 +68,107 @@ describe("GeminiAiProvider", () => {
     expect(result.toolCalls).toEqual([{ name: "get_clinic_services", arguments: {} }]);
     expect(result.inputTokens).toBe(12);
     expect(result.outputTokens).toBe(8);
+    expect(result.modelContent?.parts).toEqual([
+      { text: "Internal clinic reasoning that must stay hidden.", thought: true },
+      { text: "Xizmatlar ro'yxatini ko'rsataman." },
+      {
+        functionCall: {
+          name: "get_clinic_services",
+          args: {},
+        },
+      },
+    ]);
+  });
+
+  it("does not leak a developer tool fallback when Gemini returns only functionCall parts", async () => {
+    stubFetch(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [
+                  {
+                    functionCall: { name: "get_clinic_services", args: {} },
+                    thoughtSignature: "sig-fn-1",
+                  },
+                ],
+              },
+            },
+          ],
+          usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 4 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const provider = new GeminiAiProvider(API_KEY, "gemini-3.5-flash-lite");
+    const result = await provider.complete({
+      messages: [{ role: "user", content: "Xizmatlar narxi qancha?" }],
+    });
+
+    expect(result.text).toBe("");
+    expect(result.text).not.toContain("Tool chaqiruvi bajarilmoqda");
+    expect(result.toolCalls).toEqual([
+      { name: "get_clinic_services", arguments: {}, thoughtSignature: "sig-fn-1" },
+    ]);
+    expect(result.modelContent?.parts[0]).toMatchObject({
+      thoughtSignature: "sig-fn-1",
+      functionCall: { name: "get_clinic_services", args: {} },
+    });
+  });
+
+  it("echoes thoughtSignature on model functionCall parts in subsequent contents", async () => {
+    const fetchMock = stubFetch(
+      new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: "Plomba 45 daqiqa, 250 000 so'm." }] } }],
+          usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 12 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const provider = new GeminiAiProvider(API_KEY);
+    await provider.complete({
+      messages: [{ role: "system", content: "admin" }],
+      contents: [
+        { role: "user", parts: [{ text: "Tishimni plomba qilmoqchiman" }] },
+        {
+          role: "model",
+          parts: [
+            {
+              functionCall: { name: "get_clinic_services", args: {} },
+              thoughtSignature: "sig-keep-me",
+            },
+          ],
+        },
+        {
+          role: "user",
+          parts: [
+            {
+              functionResponse: {
+                name: "get_clinic_services",
+                response: { services: [{ id: "svc_plomba", name: "Plomba" }] },
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as {
+      contents: Array<{ role: string; parts: Array<Record<string, unknown>> }>;
+    };
+    expect(body.contents[1]?.parts[0]).toMatchObject({
+      thoughtSignature: "sig-keep-me",
+      functionCall: { name: "get_clinic_services" },
+    });
+    expect(body.contents[2]?.parts[0]).toMatchObject({
+      functionResponse: { name: "get_clinic_services" },
+    });
   });
 
   it("includes a sanitized Gemini error message without leaking the API key", async () => {
