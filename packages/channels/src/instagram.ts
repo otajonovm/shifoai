@@ -44,7 +44,9 @@ export interface InstagramTokenExchange {
 type FetchLike = typeof fetch;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
 function asString(value: unknown): string | null {
@@ -54,7 +56,21 @@ function asString(value: unknown): string | null {
 }
 
 function asNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) {
+    return Number(value);
+  }
+  return null;
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids: string[] = [];
+  for (const item of value) {
+    const id = asString(item);
+    if (id) ids.push(id);
+  }
+  return ids;
 }
 
 export function instagramGraphVersion(env: NodeJS.ProcessEnv = process.env): string {
@@ -64,6 +80,39 @@ export function instagramGraphVersion(env: NodeJS.ProcessEnv = process.env): str
 
 export function instagramGraphBase(env: NodeJS.ProcessEnv = process.env): string {
   return `https://graph.instagram.com/${instagramGraphVersion(env)}`;
+}
+
+export function facebookGraphBase(env: NodeJS.ProcessEnv = process.env): string {
+  return `https://graph.facebook.com/${instagramGraphVersion(env)}`;
+}
+
+export function instagramLoginConfigId(env: NodeJS.ProcessEnv = process.env): string {
+  return env["META_LOGIN_CONFIG_ID"]?.trim() || "";
+}
+
+export function usesInstagramUnifiedLogin(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(instagramLoginConfigId(env));
+}
+
+/** Non-expiring tokens (SUAT) store a null expiry and must not be refreshed. */
+export function instagramTokenNeedsRefresh(
+  tokenExpiresAt: Date | string | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (tokenExpiresAt == null || tokenExpiresAt === "") return false;
+  const expiresAt = tokenExpiresAt instanceof Date ? tokenExpiresAt : new Date(tokenExpiresAt);
+  if (Number.isNaN(expiresAt.getTime())) return false;
+  return expiresAt.getTime() <= now;
+}
+
+export function instagramTokenExpiresAt(
+  expiresIn: number | null,
+  fallbackDays: number | null = null,
+  now = Date.now(),
+): Date | null {
+  if (expiresIn && expiresIn > 0) return new Date(now + expiresIn * 1000);
+  if (fallbackDays && fallbackDays > 0) return new Date(now + fallbackDays * 24 * 60 * 60 * 1000);
+  return null;
 }
 
 export function timingSafeEqualString(left: string, right: string): boolean {
@@ -123,6 +172,10 @@ function messageText(message: Record<string, unknown>): string {
 }
 
 export function parseInstagramWebhook(raw: unknown): InstagramMessagingEvent[] {
+  if (Array.isArray(raw)) {
+    const events = raw.flatMap((item) => parseInstagramWebhook(item));
+    return events.length > 0 ? events : [{ kind: "ignored", igAccountId: null }];
+  }
   const root = asRecord(raw);
   if (!root || root["object"] !== "instagram") return [{ kind: "ignored", igAccountId: null }];
   const entries = Array.isArray(root["entry"]) ? root["entry"] : [];
@@ -202,6 +255,25 @@ export function buildInstagramAuthorizeUrl(input: {
   url.searchParams.set("redirect_uri", input.redirectUri);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", INSTAGRAM_OAUTH_SCOPES.join(","));
+  url.searchParams.set("state", input.state);
+  return url.toString();
+}
+
+export function buildInstagramUnifiedAuthorizeUrl(
+  input: {
+    appId: string;
+    configId: string;
+    redirectUri: string;
+    state: string;
+  },
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const url = new URL(`https://www.facebook.com/${instagramGraphVersion(env)}/dialog/oauth`);
+  url.searchParams.set("client_id", input.appId);
+  url.searchParams.set("config_id", input.configId);
+  url.searchParams.set("redirect_uri", input.redirectUri);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("override_default_response_type", "true");
   url.searchParams.set("state", input.state);
   return url.toString();
 }
@@ -307,10 +379,17 @@ export async function subscribeInstagramWebhooks(
 
 export async function sendInstagramTextMessage(
   fetchFn: FetchLike,
-  input: { accessToken: string; recipientId: string; text: string },
+  input: { accessToken: string; recipientId: string; text: string; igAccountId?: string | null },
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ externalMessageId: string }> {
-  const url = new URL(`${instagramGraphBase(env)}/me/messages`);
+  const unified = usesInstagramUnifiedLogin(env);
+  const igAccountId = input.igAccountId?.trim() || "";
+  if (unified && !igAccountId) {
+    throw new Error("instagram_send_failed");
+  }
+  const url = unified
+    ? new URL(`${facebookGraphBase(env)}/${igAccountId}/messages`)
+    : new URL(`${instagramGraphBase(env)}/me/messages`);
   const response = await fetchFn(url, {
     method: "POST",
     headers: {
@@ -329,4 +408,188 @@ export async function sendInstagramTextMessage(
   const messageId = asString(payload?.["message_id"]);
   if (!messageId) throw new Error("instagram_send_failed");
   return { externalMessageId: messageId };
+}
+
+const UNIFIED_IG_SCOPES = new Set([
+  "instagram_basic",
+  "instagram_manage_messages",
+  "instagram_business_basic",
+  "instagram_business_manage_messages",
+]);
+
+function graphAuthHeaders(accessToken: string): { authorization: string } {
+  return { authorization: `Bearer ${accessToken}` };
+}
+
+async function readGraphJson(response: Response): Promise<Record<string, unknown> | null> {
+  try {
+    return asRecord(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+export async function exchangeInstagramUnifiedAuthCode(
+  fetchFn: FetchLike,
+  input: {
+    appId: string;
+    appSecret: string;
+    redirectUri: string;
+    code: string;
+  },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<InstagramTokenExchange> {
+  const url = new URL(`${facebookGraphBase(env)}/oauth/access_token`);
+  url.searchParams.set("client_id", input.appId);
+  url.searchParams.set("client_secret", input.appSecret);
+  url.searchParams.set("redirect_uri", input.redirectUri);
+  url.searchParams.set("code", input.code.replace(/#_$/, ""));
+  const response = await fetchFn(url);
+  if (!response.ok) {
+    throw new Error("instagram_code_exchange_failed");
+  }
+  const parsed = readAccessTokenPayload(await response.json());
+  if (!parsed) throw new Error("instagram_code_exchange_failed");
+  return parsed;
+}
+
+async function fetchInstagramUnifiedProfile(
+  fetchFn: FetchLike,
+  accessToken: string,
+  igAccountId: string,
+  env: NodeJS.ProcessEnv,
+): Promise<InstagramProfile | null> {
+  const url = new URL(`${facebookGraphBase(env)}/${igAccountId}`);
+  url.searchParams.set("fields", "id,username,name");
+  const response = await fetchFn(url, { headers: graphAuthHeaders(accessToken) });
+  if (!response.ok) return null;
+  const payload = await readGraphJson(response);
+  const id = asString(payload?.["id"]);
+  if (!id) return null;
+  return {
+    igAccountId: id,
+    igUserId: id,
+    username: asString(payload?.["username"]),
+    displayName: asString(payload?.["name"]),
+  };
+}
+
+async function collectUnifiedCandidateIds(
+  fetchFn: FetchLike,
+  input: { accessToken: string; appId: string; appSecret: string },
+  env: NodeJS.ProcessEnv,
+): Promise<string[]> {
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  const push = (id: string | null) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    candidates.push(id);
+  };
+
+  try {
+    const debugUrl = new URL(`${facebookGraphBase(env)}/debug_token`);
+    debugUrl.searchParams.set("input_token", input.accessToken);
+    const debugResponse = await fetchFn(debugUrl, {
+      headers: graphAuthHeaders(`${input.appId}|${input.appSecret}`),
+    });
+    if (debugResponse.ok) {
+      const payload = await readGraphJson(debugResponse);
+      const data = asRecord(payload?.["data"]);
+      const scopes = Array.isArray(data?.["granular_scopes"]) ? data["granular_scopes"] : [];
+      for (const scopeValue of scopes) {
+        const scope = asRecord(scopeValue);
+        const name = asString(scope?.["scope"]);
+        if (!name || !UNIFIED_IG_SCOPES.has(name)) continue;
+        for (const targetId of asStringArray(scope?.["target_ids"])) {
+          push(targetId);
+        }
+      }
+    }
+  } catch {
+    // Discovery continues with the remaining Graph endpoints.
+  }
+
+  try {
+    const assignedUrl = new URL(`${facebookGraphBase(env)}/me/assigned_instagram_accounts`);
+    assignedUrl.searchParams.set("fields", "id,username,name");
+    const assignedResponse = await fetchFn(assignedUrl, {
+      headers: graphAuthHeaders(input.accessToken),
+    });
+    if (assignedResponse.ok) {
+      const payload = await readGraphJson(assignedResponse);
+      const rows = Array.isArray(payload?.["data"]) ? payload["data"] : [];
+      for (const rowValue of rows) {
+        push(asString(asRecord(rowValue)?.["id"]));
+      }
+    }
+  } catch {
+    // Page-linked and debug_token discovery still run.
+  }
+
+  try {
+    const accountsUrl = new URL(`${facebookGraphBase(env)}/me/accounts`);
+    accountsUrl.searchParams.set("fields", "id,name,instagram_business_account{id,username,name}");
+    const accountsResponse = await fetchFn(accountsUrl, {
+      headers: graphAuthHeaders(input.accessToken),
+    });
+    if (accountsResponse.ok) {
+      const payload = await readGraphJson(accountsResponse);
+      const rows = Array.isArray(payload?.["data"]) ? payload["data"] : [];
+      for (const rowValue of rows) {
+        const page = asRecord(rowValue);
+        const ig = asRecord(page?.["instagram_business_account"]);
+        push(asString(ig?.["id"]));
+      }
+    }
+  } catch {
+    // Candidate list may still contain ids from earlier steps.
+  }
+
+  return candidates;
+}
+
+export async function resolveInstagramUnifiedAccount(
+  fetchFn: FetchLike,
+  input: {
+    accessToken: string;
+    appId: string;
+    appSecret: string;
+    preferredIgAccountId?: string | null;
+  },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<InstagramProfile> {
+  const preferred = input.preferredIgAccountId?.trim() || "";
+  if (preferred) {
+    const existing = await fetchInstagramUnifiedProfile(fetchFn, input.accessToken, preferred, env);
+    if (existing) return existing;
+  }
+
+  const candidates = await collectUnifiedCandidateIds(fetchFn, input, env);
+  for (const candidateId of candidates) {
+    const profile = await fetchInstagramUnifiedProfile(fetchFn, input.accessToken, candidateId, env);
+    if (profile) return profile;
+  }
+  throw new Error("instagram_profile_failed");
+}
+
+export async function subscribeInstagramUnifiedWebhooks(
+  fetchFn: FetchLike,
+  accessToken: string,
+  igAccountId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<boolean> {
+  const url = new URL(`${facebookGraphBase(env)}/${igAccountId}/subscribed_apps`);
+  url.searchParams.set("subscribed_fields", "messages");
+  try {
+    const response = await fetchFn(url, {
+      method: "POST",
+      headers: graphAuthHeaders(accessToken),
+    });
+    if (!response.ok) return false;
+    const payload = await readGraphJson(response);
+    return payload?.["success"] === true;
+  } catch {
+    return false;
+  }
 }

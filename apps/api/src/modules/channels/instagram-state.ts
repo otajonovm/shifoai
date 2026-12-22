@@ -76,15 +76,20 @@ export function readMetaAppConfig(env: NodeJS.ProcessEnv = process.env): {
   appId: string;
   appSecret: string;
   verifyToken: string;
+  loginConfigId: string;
+  unifiedLogin: boolean;
 } {
   const appId = env["META_APP_ID"]?.trim() || "";
   const appSecret = env["META_APP_SECRET"]?.trim() || "";
   const verifyToken = env["META_WEBHOOK_VERIFY_TOKEN"]?.trim() || "";
+  const loginConfigId = env["META_LOGIN_CONFIG_ID"]?.trim() || "";
   return {
     configured: Boolean(appId && appSecret),
     appId,
     appSecret,
     verifyToken,
+    loginConfigId,
+    unifiedLogin: Boolean(loginConfigId),
   };
 }
 

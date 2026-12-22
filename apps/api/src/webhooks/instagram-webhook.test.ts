@@ -74,3 +74,34 @@ it("acks a signed Instagram webhook and processes the body", async () => {
   expect(handle).toHaveBeenCalledWith(body);
   vi.unstubAllEnvs();
 });
+
+it("acks a signed Unified Login Instagram webhook and processes the body", async () => {
+  vi.stubEnv("META_APP_SECRET", "app-secret");
+  const body = {
+    object: "instagram",
+    entry: [
+      {
+        id: "ig-account-1",
+        messaging: [
+          {
+            sender: { id: "patient_1" },
+            recipient: { id: "ig-account-1" },
+            timestamp: 1,
+            message: { mid: "mid_in", text: "Salom" },
+          },
+        ],
+      },
+    ],
+  };
+  const raw = Buffer.from(JSON.stringify(body));
+  const signature = `sha256=${createHmac("sha256", "app-secret").update(raw).digest("hex")}`;
+  const handle = vi.fn(async () => ({ accepted: true as const }));
+  const controller = new WebhooksController({
+    handleInstagramWebhook: handle,
+  } as unknown as ConversationsService);
+  const { res, result } = mockRes();
+  await controller.instagram(signature, { rawBody: raw, body } as never, body, res as never);
+  expect(result.statusCode).toBe(200);
+  expect(handle).toHaveBeenCalledWith(body);
+  vi.unstubAllEnvs();
+});
