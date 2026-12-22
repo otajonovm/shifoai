@@ -56,6 +56,7 @@ export default function SettingsPage() {
             lastWebhookAt: null,
             status: "disconnected",
             displayName: null,
+            webhookSubscribed: false,
           });
         }
       }

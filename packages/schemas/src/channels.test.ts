@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   instagramConnectionSchema,
+  instagramConnectionTestSchema,
   telegramConnectionSchema,
   telegramLinkRequestSchema,
 } from "./channels.js";
@@ -50,7 +51,25 @@ it("accepts an Instagram connection snapshot without tokens", () => {
     lastWebhookAt: null,
     status: "disconnected",
     displayName: null,
+    webhookSubscribed: false,
   });
   expect(parsed.configured).toBe(false);
+  expect(parsed.webhookSubscribed).toBe(false);
+  expect(parsed).not.toHaveProperty("accessToken");
+});
+
+it("accepts an Instagram connection test snapshot without tokens", () => {
+  const parsed = instagramConnectionTestSchema.parse({
+    ok: true,
+    username: "clinic_ig",
+    igAccountId: "ig-account-1",
+    status: "connected",
+    message: "Instagram ulanishi tasdiqlandi.",
+    profile: { igAccountId: "ig-account-1", username: "clinic_ig", displayName: "Clinic IG" },
+    webhookSubscribed: true,
+    subscribedApps: [{ id: "app-1", name: "ShifoAI", subscribed_fields: ["messages"] }],
+    subscriptionError: null,
+  });
+  expect(parsed.webhookSubscribed).toBe(true);
   expect(parsed).not.toHaveProperty("accessToken");
 });

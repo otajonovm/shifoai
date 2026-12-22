@@ -7,7 +7,7 @@ export function Alert({
   onClose,
 }: {
   children: ReactNode;
-  tone?: "info" | "success" | "danger";
+  tone?: "info" | "success" | "warning" | "danger";
   title?: string;
   onClose?: () => void;
 }) {

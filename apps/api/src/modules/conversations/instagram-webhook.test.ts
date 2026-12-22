@@ -115,6 +115,43 @@ it("stores an inbound Instagram DM and can skip the model when AI is disabled", 
   expect(complete).not.toHaveBeenCalled();
 });
 
+it("stores an inbound Unified Login changes[] DM", async () => {
+  const created: Array<{ senderType?: string; direction?: string; body: string | null }> = [];
+  const conversationUpdates: Array<Record<string, unknown>> = [];
+  const complete = vi.fn();
+  const service = createService({
+    complete,
+    created,
+    conversationUpdates,
+    allowsAutomation: false,
+  });
+
+  await service.handleInstagramWebhook({
+    object: "instagram",
+    entry: [
+      {
+        id: "178414000",
+        changes: [
+          {
+            field: "messages",
+            value: {
+              sender: { id: "patient_1" },
+              recipient: { id: "178414000" },
+              timestamp: 1,
+              message: { mid: "mid_changes", text: "Ertaga plomba" },
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  expect(created).toEqual([
+    { senderType: "patient", direction: "inbound", body: "Ertaga plomba" },
+  ]);
+  expect(complete).not.toHaveBeenCalled();
+});
+
 it("stores an Instagram echo as a doctor reply, pauses AI, and does not call the model", async () => {
   const created: Array<{ senderType?: string; direction?: string; body: string | null }> = [];
   const conversationUpdates: Array<Record<string, unknown>> = [];

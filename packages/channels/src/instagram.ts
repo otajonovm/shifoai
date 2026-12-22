@@ -41,6 +41,41 @@ export interface InstagramTokenExchange {
   expiresIn: number | null;
 }
 
+export interface InstagramGraphFailure {
+  status: number | null;
+  errorCode: number | null;
+  errorSubcode: number | null;
+  errorMessage: string;
+}
+
+export interface InstagramWebhookSubscribeResult {
+  subscribed: boolean;
+  error?: string;
+  failure?: InstagramGraphFailure;
+}
+
+export interface InstagramSubscribedApp {
+  id?: string;
+  name?: string;
+  subscribed_fields?: string[];
+}
+
+export interface InstagramSubscribedAppsResult {
+  subscribed: boolean;
+  apps: InstagramSubscribedApp[];
+  error?: string;
+  failure?: InstagramGraphFailure;
+}
+
+export interface InstagramWebhookSummary {
+  object: string | null;
+  entryCount: number;
+  entryIds: string[];
+  messagingCount: number;
+  changesCount: number;
+  parsedEventCount: number;
+}
+
 type FetchLike = typeof fetch;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -171,6 +206,75 @@ function messageText(message: Record<string, unknown>): string {
   return attachmentPlaceholder(message);
 }
 
+function usableIgAccountId(value: string | null): string | null {
+  if (!value || value === "0") return null;
+  return value;
+}
+
+function collectEntryMessagingItems(entry: Record<string, unknown>): Record<string, unknown>[] {
+  const items: Record<string, unknown>[] = [];
+  const messaging = Array.isArray(entry["messaging"]) ? entry["messaging"] : [];
+  for (const itemValue of messaging) {
+    const item = asRecord(itemValue);
+    if (item) items.push(item);
+  }
+  const changes = Array.isArray(entry["changes"]) ? entry["changes"] : [];
+  for (const changeValue of changes) {
+    const change = asRecord(changeValue);
+    if (!change || asString(change["field"]) !== "messages") continue;
+    const value = asRecord(change["value"]);
+    if (value) items.push(value);
+  }
+  return items;
+}
+
+function parseMessagingItem(
+  entryIgAccountId: string | null,
+  item: Record<string, unknown>,
+): InstagramMessagingEvent {
+  const fallbackAccount = usableIgAccountId(entryIgAccountId);
+  const message = asRecord(item["message"]);
+  if (!message) {
+    return { kind: "ignored", igAccountId: fallbackAccount };
+  }
+  if (message["is_deleted"] === true) {
+    return { kind: "ignored", igAccountId: fallbackAccount };
+  }
+  const senderId = asString(asRecord(item["sender"])?.["id"]);
+  const recipientId = asString(asRecord(item["recipient"])?.["id"]);
+  const messageId = asString(message["mid"]);
+  const text = messageText(message);
+  const flaggedSelf = message["is_echo"] === true || message["is_self"] === true;
+  const igAccountId =
+    fallbackAccount ??
+    usableIgAccountId(flaggedSelf ? senderId : recipientId) ??
+    usableIgAccountId(flaggedSelf ? recipientId : senderId);
+  if (!igAccountId || !senderId || !recipientId || !messageId || !text) {
+    return { kind: "ignored", igAccountId };
+  }
+  const timestamp = asNumber(item["timestamp"]);
+  if (flaggedSelf || senderId === igAccountId) {
+    return {
+      kind: "echo",
+      igAccountId,
+      senderId,
+      recipientId,
+      messageId,
+      text,
+      timestamp,
+    };
+  }
+  return {
+    kind: "inbound",
+    igAccountId,
+    senderId,
+    recipientId,
+    messageId,
+    text,
+    timestamp,
+  };
+}
+
 export function parseInstagramWebhook(raw: unknown): InstagramMessagingEvent[] {
   if (Array.isArray(raw)) {
     const events = raw.flatMap((item) => parseInstagramWebhook(item));
@@ -184,65 +288,119 @@ export function parseInstagramWebhook(raw: unknown): InstagramMessagingEvent[] {
   for (const entryValue of entries) {
     const entry = asRecord(entryValue);
     if (!entry) continue;
-    const igAccountId = asString(entry["id"]);
-    const messaging = Array.isArray(entry["messaging"]) ? entry["messaging"] : [];
-    if (!igAccountId) {
-      events.push({ kind: "ignored", igAccountId: null });
+    const entryIgAccountId = asString(entry["id"]);
+    const items = collectEntryMessagingItems(entry);
+    if (items.length === 0) {
+      events.push({ kind: "ignored", igAccountId: usableIgAccountId(entryIgAccountId) });
       continue;
     }
-    if (messaging.length === 0) {
-      events.push({ kind: "ignored", igAccountId });
-      continue;
-    }
-    for (const itemValue of messaging) {
-      const item = asRecord(itemValue);
-      if (!item) {
-        events.push({ kind: "ignored", igAccountId });
-        continue;
-      }
-      const message = asRecord(item["message"]);
-      if (!message) {
-        events.push({ kind: "ignored", igAccountId });
-        continue;
-      }
-      if (message["is_deleted"] === true) {
-        events.push({ kind: "ignored", igAccountId });
-        continue;
-      }
-      const senderId = asString(asRecord(item["sender"])?.["id"]);
-      const recipientId = asString(asRecord(item["recipient"])?.["id"]);
-      const messageId = asString(message["mid"]);
-      const text = messageText(message);
-      if (!senderId || !recipientId || !messageId || !text) {
-        events.push({ kind: "ignored", igAccountId });
-        continue;
-      }
-      const timestamp = asNumber(item["timestamp"]);
-      if (message["is_echo"] === true) {
-        events.push({
-          kind: "echo",
-          igAccountId,
-          senderId,
-          recipientId,
-          messageId,
-          text,
-          timestamp,
-        });
-        continue;
-      }
-      events.push({
-        kind: "inbound",
-        igAccountId,
-        senderId,
-        recipientId,
-        messageId,
-        text,
-        timestamp,
-      });
+    for (const item of items) {
+      events.push(parseMessagingItem(entryIgAccountId, item));
     }
   }
 
   return events.length > 0 ? events : [{ kind: "ignored", igAccountId: null }];
+}
+
+export function summarizeInstagramWebhook(raw: unknown): InstagramWebhookSummary {
+  const payloads = Array.isArray(raw) ? raw : [raw];
+  let object: string | null = null;
+  let entryCount = 0;
+  const entryIds: string[] = [];
+  let messagingCount = 0;
+  let changesCount = 0;
+
+  for (const payload of payloads) {
+    const root = asRecord(payload);
+    if (!root) continue;
+    object = asString(root["object"]) ?? object;
+    const entries = Array.isArray(root["entry"]) ? root["entry"] : [];
+    entryCount += entries.length;
+    for (const entryValue of entries) {
+      const entry = asRecord(entryValue);
+      if (!entry) continue;
+      const id = asString(entry["id"]);
+      if (id) entryIds.push(id);
+      messagingCount += Array.isArray(entry["messaging"]) ? entry["messaging"].length : 0;
+      changesCount += Array.isArray(entry["changes"]) ? entry["changes"].length : 0;
+    }
+  }
+
+  return {
+    object,
+    entryCount,
+    entryIds,
+    messagingCount,
+    changesCount,
+    parsedEventCount: parseInstagramWebhook(raw).filter((event) => event.kind !== "ignored").length,
+  };
+}
+
+function sanitizeGraphText(value: string, secrets: string[]): string {
+  let out = value;
+  for (const secret of secrets) {
+    if (secret && secret.length >= 8) out = out.split(secret).join("[redacted]");
+  }
+  out = out.replace(/access_token=[^&\s]+/gi, "access_token=[redacted]");
+  out = out.replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+  return out.slice(0, 400);
+}
+
+function readGraphFailure(
+  payload: Record<string, unknown> | null,
+  status: number | null,
+  secrets: string[],
+): InstagramGraphFailure {
+  const error = asRecord(payload?.["error"]);
+  const rawMessage =
+    asString(error?.["message"]) ||
+    asString(payload?.["error_message"]) ||
+    (status != null ? `Graph API request failed (${status})` : "Graph API request failed");
+  return {
+    status,
+    errorCode: asNumber(error?.["code"]),
+    errorSubcode: asNumber(error?.["error_subcode"]),
+    errorMessage: sanitizeGraphText(rawMessage, secrets),
+  };
+}
+
+function formatGraphFailure(failure: InstagramGraphFailure): string {
+  const parts = [failure.errorMessage];
+  if (failure.errorCode != null) parts.push(`code ${failure.errorCode}`);
+  if (failure.errorSubcode != null) parts.push(`subcode ${failure.errorSubcode}`);
+  return parts.join(" · ");
+}
+
+function subscribedFields(value: unknown): string[] {
+  if (Array.isArray(value)) return asStringArray(value);
+  const raw = asString(value);
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((field) => field.trim())
+    .filter(Boolean);
+}
+
+function readSubscribedApps(payload: Record<string, unknown> | null): InstagramSubscribedApp[] {
+  const rows = Array.isArray(payload?.["data"]) ? payload["data"] : [];
+  const apps: InstagramSubscribedApp[] = [];
+  for (const rowValue of rows) {
+    const row = asRecord(rowValue);
+    if (!row) continue;
+    const app: InstagramSubscribedApp = {};
+    const id = asString(row["id"]);
+    const name = asString(row["name"]);
+    const fields = subscribedFields(row["subscribed_fields"]);
+    if (id) app.id = id;
+    if (name) app.name = name;
+    if (fields.length > 0) app.subscribed_fields = fields;
+    apps.push(app);
+  }
+  return apps;
+}
+
+function appsIncludeMessages(apps: InstagramSubscribedApp[]): boolean {
+  return apps.some((app) => app.subscribed_fields?.includes("messages"));
 }
 
 export function buildInstagramAuthorizeUrl(input: {
@@ -368,14 +526,20 @@ export async function subscribeInstagramWebhooks(
   fetchFn: FetchLike,
   accessToken: string,
   env: NodeJS.ProcessEnv = process.env,
-): Promise<boolean> {
+): Promise<InstagramWebhookSubscribeResult> {
   const url = new URL(`${instagramGraphBase(env)}/me/subscribed_apps`);
   url.searchParams.set("subscribed_fields", "messages");
   url.searchParams.set("access_token", accessToken);
-  const response = await fetchFn(url, { method: "POST" });
-  if (!response.ok) return false;
-  const payload = asRecord(await response.json());
-  return payload?.["success"] === true;
+  try {
+    const response = await fetchFn(url, { method: "POST" });
+    const payload = asRecord(await response.json().catch(() => null));
+    if (response.ok && payload?.["success"] === true) return { subscribed: true };
+    const failure = readGraphFailure(payload, response.status, [accessToken]);
+    return { subscribed: false, error: formatGraphFailure(failure), failure };
+  } catch {
+    const failure = readGraphFailure(null, null, [accessToken]);
+    return { subscribed: false, error: formatGraphFailure(failure), failure };
+  }
 }
 
 export async function sendInstagramTextMessage(
@@ -626,7 +790,7 @@ export async function subscribeInstagramUnifiedWebhooks(
   accessToken: string,
   igAccountId: string,
   env: NodeJS.ProcessEnv = process.env,
-): Promise<boolean> {
+): Promise<InstagramWebhookSubscribeResult> {
   const url = new URL(`${facebookGraphBase(env)}/${igAccountId}/subscribed_apps`);
   url.searchParams.set("subscribed_fields", "messages");
   try {
@@ -634,10 +798,52 @@ export async function subscribeInstagramUnifiedWebhooks(
       method: "POST",
       headers: graphAuthHeaders(accessToken),
     });
-    if (!response.ok) return false;
     const payload = await readGraphJson(response);
-    return payload?.["success"] === true;
+    if (response.ok && payload?.["success"] === true) return { subscribed: true };
+    const failure = readGraphFailure(payload, response.status, [accessToken]);
+    return { subscribed: false, error: formatGraphFailure(failure), failure };
   } catch {
-    return false;
+    const failure = readGraphFailure(null, null, [accessToken]);
+    return { subscribed: false, error: formatGraphFailure(failure), failure };
+  }
+}
+
+export async function getInstagramSubscribedApps(
+  fetchFn: FetchLike,
+  accessToken: string,
+  igAccountId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<InstagramSubscribedAppsResult> {
+  const unified = usesInstagramUnifiedLogin(env);
+  if (unified && !igAccountId.trim()) {
+    const failure = readGraphFailure(null, null, [accessToken]);
+    return {
+      subscribed: false,
+      apps: [],
+      error: "Instagram account id is missing",
+      failure,
+    };
+  }
+  const url = unified
+    ? new URL(`${facebookGraphBase(env)}/${igAccountId}/subscribed_apps`)
+    : new URL(`${instagramGraphBase(env)}/me/subscribed_apps`);
+  if (!unified) url.searchParams.set("access_token", accessToken);
+  try {
+    const response = await fetchFn(
+      url,
+      unified ? { headers: graphAuthHeaders(accessToken) } : undefined,
+    );
+    const payload = unified
+      ? await readGraphJson(response)
+      : asRecord(await response.json().catch(() => null));
+    if (!response.ok) {
+      const failure = readGraphFailure(payload, response.status, [accessToken]);
+      return { subscribed: false, apps: [], error: formatGraphFailure(failure), failure };
+    }
+    const apps = readSubscribedApps(payload);
+    return { subscribed: appsIncludeMessages(apps), apps };
+  } catch {
+    const failure = readGraphFailure(null, null, [accessToken]);
+    return { subscribed: false, apps: [], error: formatGraphFailure(failure), failure };
   }
 }

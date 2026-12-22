@@ -17,6 +17,18 @@ export function instagramStatusTone(
   return "neutral";
 }
 
+export function instagramWebhookLabel(subscribed: boolean): string {
+  return subscribed ? "Faol" : "Faol emas";
+}
+
+export function instagramWebhookTone(subscribed: boolean): BadgeTone {
+  return subscribed ? "success" : "warning";
+}
+
+export function instagramWebhookTestMessage(subscribed: boolean): string {
+  return subscribed ? "Webhook obunasi faol." : "Webhook obunasi faol emas.";
+}
+
 export function instagramConnectSuccessMessage(): string {
   return "Instagram hisobi ulandi. Endi bemorlar Direct orqali yozishi mumkin.";
 }

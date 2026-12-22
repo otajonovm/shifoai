@@ -13,11 +13,15 @@ import {
   exchangeInstagramLongLivedToken,
   exchangeInstagramUnifiedAuthCode,
   fetchInstagramProfile,
+  getInstagramSubscribedApps,
   instagramTokenExpiresAt,
   resolveInstagramUnifiedAccount,
   sendInstagramTextMessage,
   subscribeInstagramUnifiedWebhooks,
   subscribeInstagramWebhooks,
+  type InstagramGraphFailure,
+  type InstagramSubscribedAppsResult,
+  type InstagramWebhookSubscribeResult,
 } from "@shifoai/channels";
 import { withClinic, type PrismaClient } from "@shifoai/db";
 import type {
@@ -75,6 +79,8 @@ export class InstagramChannelService {
       lastWebhookAt: row?.lastWebhookAt?.toISOString() ?? null,
       status: row?.status ?? "disconnected",
       displayName: row?.displayName ?? null,
+      webhookSubscribed: connected ? Boolean(row?.webhookSubscribed) : false,
+      webhookSubscriptionError: null,
     };
   }
 
@@ -253,23 +259,24 @@ export class InstagramChannelService {
   async testConnection(clinicId: string): Promise<InstagramConnectionTest> {
     const status = await this.getStatus(clinicId);
     if (!status.configured) {
-      return {
+      return this.testResult({
         ok: false,
         username: status.username,
         igAccountId: status.igAccountId,
         status: status.status,
         message: "Meta ilovasi hali sozlanmagan.",
-      };
+        webhookSubscribed: status.webhookSubscribed,
+      });
     }
     const token = await this.readAccessToken(clinicId);
     if (!token) {
-      return {
+      return this.testResult({
         ok: false,
         username: null,
         igAccountId: null,
         status: "disconnected",
         message: "Instagram hali ulanmagan.",
-      };
+      });
     }
     try {
       const meta = readMetaAppConfig();
@@ -281,6 +288,11 @@ export class InstagramChannelService {
             preferredIgAccountId: status.igAccountId,
           })
         : await fetchInstagramProfile(this.fetchFn, token);
+      const subscription = await this.ensureWebhookSubscription(
+        token,
+        profile.igAccountId,
+        meta.unifiedLogin,
+      );
       await withClinic(this.prisma, clinicId, async (tx) => {
         await tx.instagramConnection.update({
           where: { clinicId },
@@ -288,16 +300,27 @@ export class InstagramChannelService {
             username: profile.username,
             displayName: profile.displayName,
             status: "connected",
+            webhookSubscribed: subscription.webhookSubscribed,
           },
         });
       });
-      return {
+      return this.testResult({
         ok: true,
         username: profile.username,
         igAccountId: profile.igAccountId,
         status: "connected",
-        message: "Instagram ulanishi tasdiqlandi.",
-      };
+        message: subscription.webhookSubscribed
+          ? "Instagram ulanishi tasdiqlandi."
+          : "Instagram profili tasdiqlandi, lekin webhook obunasi faol emas.",
+        profile: {
+          igAccountId: profile.igAccountId,
+          username: profile.username,
+          displayName: profile.displayName,
+        },
+        webhookSubscribed: subscription.webhookSubscribed,
+        subscribedApps: subscription.subscribedApps,
+        subscriptionError: subscription.subscriptionError,
+      });
     } catch {
       await withClinic(this.prisma, clinicId, async (tx) => {
         await tx.instagramConnection.update({
@@ -305,13 +328,14 @@ export class InstagramChannelService {
           data: { status: "error" },
         });
       });
-      return {
+      return this.testResult({
         ok: false,
         username: status.username,
         igAccountId: status.igAccountId,
         status: "error",
         message: "Instagram tokenini tekshirib bo'lmadi. Hisobni qayta ulang.",
-      };
+        webhookSubscribed: status.webhookSubscribed,
+      });
     }
   }
 
@@ -389,15 +413,15 @@ export class InstagramChannelService {
       shortLivedToken: shortLived.accessToken,
     });
     const profile = await fetchInstagramProfile(this.fetchFn, longLived.accessToken);
-    const subscribed = await subscribeInstagramWebhooks(this.fetchFn, longLived.accessToken);
-    if (!subscribed) {
-      this.logger.warn("Instagram webhook subscription was not confirmed");
+    const subscription = await subscribeInstagramWebhooks(this.fetchFn, longLived.accessToken);
+    if (!subscription.subscribed) {
+      this.logSubscribedAppsFailure(subscription.failure);
     }
     return {
       accessToken: longLived.accessToken,
       userId: shortLived.userId,
       expiresAt: instagramTokenExpiresAt(longLived.expiresIn, 60),
-      subscribed,
+      subscribed: subscription.subscribed,
       profile,
     };
   }
@@ -423,20 +447,85 @@ export class InstagramChannelService {
       appId: meta.appId,
       appSecret: meta.appSecret,
     });
-    const subscribed = await subscribeInstagramUnifiedWebhooks(
+    const subscription = await subscribeInstagramUnifiedWebhooks(
       this.fetchFn,
       exchanged.accessToken,
       profile.igAccountId,
     );
-    if (!subscribed) {
-      this.logger.warn("Instagram webhook subscription was not confirmed");
+    if (!subscription.subscribed) {
+      this.logSubscribedAppsFailure(subscription.failure);
     }
     return {
       accessToken: exchanged.accessToken,
       userId: exchanged.userId,
       expiresAt: instagramTokenExpiresAt(exchanged.expiresIn),
-      subscribed,
+      subscribed: subscription.subscribed,
       profile,
+    };
+  }
+
+  private testResult(
+    input: Partial<InstagramConnectionTest> &
+      Pick<InstagramConnectionTest, "ok" | "username" | "igAccountId" | "status" | "message">,
+  ): InstagramConnectionTest {
+    return {
+      profile: input.profile ?? null,
+      webhookSubscribed: input.webhookSubscribed ?? false,
+      subscribedApps: input.subscribedApps ?? [],
+      subscriptionError: input.subscriptionError ?? null,
+      ...input,
+    };
+  }
+
+  private logSubscribedAppsFailure(failure: InstagramGraphFailure | undefined): void {
+    this.logger.warn(
+      JSON.stringify({
+        event: "instagram_subscribed_apps_failed",
+        status: failure?.status ?? null,
+        errorCode: failure?.errorCode ?? null,
+        errorSubcode: failure?.errorSubcode ?? null,
+        errorMessage: failure?.errorMessage ?? "Instagram webhook subscription was not confirmed",
+      }),
+    );
+  }
+
+  private async ensureWebhookSubscription(
+    accessToken: string,
+    igAccountId: string,
+    unifiedLogin: boolean,
+  ): Promise<{
+    webhookSubscribed: boolean;
+    subscribedApps: InstagramConnectionTest["subscribedApps"];
+    subscriptionError: string | null;
+  }> {
+    const current = await getInstagramSubscribedApps(this.fetchFn, accessToken, igAccountId);
+    if (current.failure) this.logSubscribedAppsFailure(current.failure);
+    if (current.subscribed) {
+      return {
+        webhookSubscribed: true,
+        subscribedApps: current.apps,
+        subscriptionError: null,
+      };
+    }
+
+    const subscribed: InstagramWebhookSubscribeResult = unifiedLogin
+      ? await subscribeInstagramUnifiedWebhooks(this.fetchFn, accessToken, igAccountId)
+      : await subscribeInstagramWebhooks(this.fetchFn, accessToken);
+    if (!subscribed.subscribed) this.logSubscribedAppsFailure(subscribed.failure);
+
+    const refreshed: InstagramSubscribedAppsResult = await getInstagramSubscribedApps(
+      this.fetchFn,
+      accessToken,
+      igAccountId,
+    );
+    if (refreshed.failure) this.logSubscribedAppsFailure(refreshed.failure);
+    const webhookSubscribed = refreshed.subscribed || subscribed.subscribed;
+    return {
+      webhookSubscribed,
+      subscribedApps: refreshed.apps.length > 0 ? refreshed.apps : current.apps,
+      subscriptionError: webhookSubscribed
+        ? null
+        : (subscribed.error ?? refreshed.error ?? current.error ?? null),
     };
   }
 

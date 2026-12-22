@@ -8,11 +8,13 @@ import {
   Post,
   Query,
   Inject,
+  Logger,
   Req,
   Res,
   UnauthorizedException,
 } from "@nestjs/common";
 import {
+  summarizeInstagramWebhook,
   verifyInstagramWebhookChallenge,
   verifyInstagramWebhookSignature,
 } from "@shifoai/channels";
@@ -25,6 +27,8 @@ type RawBodyRequest = Request & { rawBody?: Buffer };
 
 @Controller("webhooks")
 export class WebhooksController {
+  private readonly logger = new Logger(WebhooksController.name);
+
   constructor(@Inject(ConversationsService) private readonly conversations: ConversationsService) {}
 
   @Post("telegram")
@@ -89,6 +93,7 @@ export class WebhooksController {
       res.status(401).type("text/plain").send("Unauthorized");
       return;
     }
+    this.logger.log(JSON.stringify(summarizeInstagramWebhook(body)));
     res.status(200).type("text/plain").send("EVENT_RECEIVED");
     void this.conversations.handleInstagramWebhook(body).catch(() => undefined);
   }

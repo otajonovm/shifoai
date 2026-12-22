@@ -6,10 +6,13 @@ import {
   exchangeInstagramUnifiedAuthCode,
   instagramTokenExpiresAt,
   instagramTokenNeedsRefresh,
+  getInstagramSubscribedApps,
   parseInstagramWebhook,
   resolveInstagramUnifiedAccount,
   sendInstagramTextMessage,
   subscribeInstagramUnifiedWebhooks,
+  subscribeInstagramWebhooks,
+  summarizeInstagramWebhook,
   usesInstagramUnifiedLogin,
   verifyInstagramWebhookChallenge,
   verifyInstagramWebhookSignature,
@@ -103,6 +106,172 @@ it("parses Unified Login messaging payloads, including array-wrapped deliveries"
   };
   expect(parseInstagramWebhook(payload).map((event) => event.kind)).toEqual(["inbound", "echo"]);
   expect(parseInstagramWebhook([payload]).map((event) => event.kind)).toEqual(["inbound", "echo"]);
+});
+
+it("parses Unified Login entry.changes messages payloads", () => {
+  const events = parseInstagramWebhook({
+    object: "instagram",
+    entry: [
+      {
+        id: "17841451784287628",
+        time: 1527459824,
+        changes: [
+          {
+            field: "messages",
+            value: {
+              sender: { id: "patient_1" },
+              recipient: { id: "17841451784287628" },
+              timestamp: 1527459824,
+              message: { mid: "mid_in", text: "Salom" },
+            },
+          },
+          {
+            field: "messages",
+            value: {
+              sender: { id: "17841451784287628" },
+              recipient: { id: "patient_1" },
+              timestamp: 1527459825,
+              message: { mid: "mid_echo", text: "Javob", is_echo: true },
+            },
+          },
+        ],
+      },
+    ],
+  });
+  expect(events).toEqual([
+    {
+      kind: "inbound",
+      igAccountId: "17841451784287628",
+      senderId: "patient_1",
+      recipientId: "17841451784287628",
+      messageId: "mid_in",
+      text: "Salom",
+      timestamp: 1527459824,
+    },
+    {
+      kind: "echo",
+      igAccountId: "17841451784287628",
+      senderId: "17841451784287628",
+      recipientId: "patient_1",
+      messageId: "mid_echo",
+      text: "Javob",
+      timestamp: 1527459825,
+    },
+  ]);
+});
+
+it("parses Meta dashboard Unified Login sample payloads with entry.id 0", () => {
+  const events = parseInstagramWebhook({
+    object: "instagram",
+    entry: [
+      {
+        id: "0",
+        time: 1744813777,
+        changes: [
+          {
+            field: "messages",
+            value: {
+              sender: { id: "12334" },
+              recipient: { id: "23245" },
+              timestamp: "1527459824",
+              message: { mid: "random_mid", text: "random_text" },
+            },
+          },
+        ],
+      },
+    ],
+  });
+  expect(events).toEqual([
+    {
+      kind: "inbound",
+      igAccountId: "23245",
+      senderId: "12334",
+      recipientId: "23245",
+      messageId: "random_mid",
+      text: "random_text",
+      timestamp: 1527459824,
+    },
+  ]);
+});
+
+it("filters Unified Login echoes, self messages, and missing text", () => {
+  const events = parseInstagramWebhook({
+    object: "instagram",
+    entry: [
+      {
+        id: "ig-account-1",
+        changes: [
+          {
+            field: "messages",
+            value: {
+              sender: { id: "ig-account-1" },
+              recipient: { id: "patient_1" },
+              timestamp: 3,
+              message: { mid: "mid_self", text: "Test", is_self: true },
+            },
+          },
+          {
+            field: "messages",
+            value: {
+              sender: { id: "patient_1" },
+              recipient: { id: "ig-account-1" },
+              timestamp: 4,
+              message: { mid: "mid_empty" },
+            },
+          },
+          {
+            field: "comments",
+            value: { text: "not a dm" },
+          },
+          {
+            field: "messages",
+            value: {
+              sender: { id: "patient_1" },
+              recipient: { id: "ig-account-1" },
+              timestamp: 5,
+              message: {
+                mid: "mid_image",
+                attachments: [{ type: "image", payload: { url: "https://example.test/x" } }],
+              },
+            },
+          },
+        ],
+      },
+    ],
+  });
+  expect(events.map((event) => event.kind)).toEqual(["echo", "ignored", "inbound"]);
+  expect(events[2]).toMatchObject({ kind: "inbound", text: "[Rasm]", messageId: "mid_image" });
+});
+
+it("summarizes webhook shape without message text", () => {
+  expect(
+    summarizeInstagramWebhook({
+      object: "instagram",
+      entry: [
+        {
+          id: "ig-account-1",
+          messaging: [{ sender: { id: "patient_1" }, message: { mid: "a", text: "secret" } }],
+          changes: [
+            {
+              field: "messages",
+              value: {
+                sender: { id: "patient_1" },
+                recipient: { id: "ig-account-1" },
+                message: { mid: "b", text: "secret" },
+              },
+            },
+          ],
+        },
+      ],
+    }),
+  ).toEqual({
+    object: "instagram",
+    entryCount: 1,
+    entryIds: ["ig-account-1"],
+    messagingCount: 1,
+    changesCount: 1,
+    parsedEventCount: 1,
+  });
 });
 
 it("builds a legacy Instagram Login URL when META_LOGIN_CONFIG_ID is unset", () => {
@@ -384,10 +553,13 @@ it("resolves a Page-linked Instagram account from me/accounts", async () => {
   expect(profile.username).toBe("page_ig");
 });
 
-it("treats Unified Login webhook subscribe failures as best-effort", async () => {
+it("captures sanitized Unified Login webhook subscribe errors", async () => {
   const fetchFn = vi.fn(async () => ({
     ok: false,
-    json: async () => ({ error: { message: "subscribe failed" } }),
+    status: 400,
+    json: async () => ({
+      error: { message: "subscribe failed", code: 100, error_subcode: 33 },
+    }),
   }));
   await expect(
     subscribeInstagramUnifiedWebhooks(
@@ -396,7 +568,84 @@ it("treats Unified Login webhook subscribe failures as best-effort", async () =>
       "ig-account-1",
       { INSTAGRAM_GRAPH_VERSION: "v21.0" },
     ),
-  ).resolves.toBe(false);
+  ).resolves.toEqual({
+    subscribed: false,
+    error: "subscribe failed · code 100 · subcode 33",
+    failure: {
+      status: 400,
+      errorCode: 100,
+      errorSubcode: 33,
+      errorMessage: "subscribe failed",
+    },
+  });
+});
+
+it("captures sanitized legacy Instagram webhook subscribe errors", async () => {
+  const fetchFn = vi.fn(async () => ({
+    ok: false,
+    status: 403,
+    json: async () => ({
+      error: { message: "permission denied", code: 10, error_subcode: 2018001 },
+    }),
+  }));
+  await expect(
+    subscribeInstagramWebhooks(fetchFn as unknown as typeof fetch, "ig-user-token", {
+      INSTAGRAM_GRAPH_VERSION: "v21.0",
+    }),
+  ).resolves.toMatchObject({
+    subscribed: false,
+    error: "permission denied · code 10 · subcode 2018001",
+  });
+});
+
+it("reads Unified Login subscribed_apps and never returns the token", async () => {
+  vi.stubEnv("META_LOGIN_CONFIG_ID", "login-config-test");
+  const fetchFn = vi.fn(async (input: URL | string, init?: RequestInit) => {
+    expect(String(input)).toBe("https://graph.facebook.com/v21.0/ig-account-1/subscribed_apps");
+    expect(init?.headers).toMatchObject({ authorization: "Bearer suat-token" });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [{ id: "app-1", name: "ShifoAI", subscribed_fields: ["messages"] }],
+      }),
+    };
+  });
+  const result = await getInstagramSubscribedApps(
+    fetchFn as unknown as typeof fetch,
+    "suat-token",
+    "ig-account-1",
+    { INSTAGRAM_GRAPH_VERSION: "v21.0", META_LOGIN_CONFIG_ID: "login-config-test" },
+  );
+  expect(result).toEqual({
+    subscribed: true,
+    apps: [{ id: "app-1", name: "ShifoAI", subscribed_fields: ["messages"] }],
+  });
+  expect(JSON.stringify(result)).not.toContain("suat-token");
+});
+
+it("reports subscribed_apps Graph errors without leaking tokens", async () => {
+  const fetchFn = vi.fn(async () => ({
+    ok: false,
+    status: 400,
+    json: async () => ({
+      error: {
+        message: "Invalid OAuth access token suat-token",
+        code: 190,
+        error_subcode: 463,
+      },
+    }),
+  }));
+  const result = await getInstagramSubscribedApps(
+    fetchFn as unknown as typeof fetch,
+    "suat-token",
+    "ig-account-1",
+    { INSTAGRAM_GRAPH_VERSION: "v21.0", META_LOGIN_CONFIG_ID: "login-config-test" },
+  );
+  expect(result.subscribed).toBe(false);
+  expect(result.error).toContain("Invalid OAuth access token");
+  expect(result.error).not.toContain("suat-token");
+  expect(result.failure).toMatchObject({ status: 400, errorCode: 190, errorSubcode: 463 });
 });
 
 it("sends Unified Login DMs through graph.facebook.com", async () => {
