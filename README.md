@@ -75,7 +75,8 @@ Copy `.env.example` → `.env`. Local defaults point at Docker Postgres/Redis. L
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BUSINESS_BOT_TOKEN` | Patient / Business bot |
 | `DOCTOR_BOT_TOKEN` / `TELEGRAM_DOCTOR_BOT_TOKEN` | Doctor notification bot |
 | `TELEGRAM_WEBHOOK_SECRET` | Webhook verification |
-| `META_APP_ID` / `META_APP_SECRET` / `META_WEBHOOK_VERIFY_TOKEN` | Instagram Login + webhook |
+| `META_APP_ID` / `META_APP_SECRET` / `META_WEBHOOK_VERIFY_TOKEN` | Instagram OAuth + webhook |
+| `META_LOGIN_CONFIG_ID` | Optional. When set, Instagram connect uses Meta Unified Login (`graph.facebook.com`). Leave unset for legacy Instagram Login. |
 | `INSTAGRAM_REDIRECT_URI` | Optional OAuth callback override |
 | `API_PUBLIC_URL` / `WEB_APP_URL` | Public API and web origins for Instagram OAuth |
 

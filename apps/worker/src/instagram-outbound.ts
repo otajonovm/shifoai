@@ -25,19 +25,23 @@ export async function sendClinicInstagramText(
 ): Promise<{ externalMessageId: string } | null> {
   const key = readKey();
   if (!key) return null;
-  const token = await withClinic(prisma, job.clinicId, async (tx) => {
+  const connection = await withClinic(prisma, job.clinicId, async (tx) => {
     const row = await tx.instagramConnection.findUnique({ where: { clinicId: job.clinicId } });
     if (!row?.accessTokenEnc || row.status !== "connected") return null;
     try {
-      return decryptString(parseEnvelope(row.accessTokenEnc), key);
+      return {
+        accessToken: decryptString(parseEnvelope(row.accessTokenEnc), key),
+        igAccountId: row.igAccountId,
+      };
     } catch {
       return null;
     }
   });
-  if (!token) return null;
+  if (!connection) return null;
   return sendInstagramTextMessage(fetchFn, {
-    accessToken: token,
+    accessToken: connection.accessToken,
     recipientId: job.recipientId,
     text: job.text,
+    igAccountId: connection.igAccountId,
   });
 }

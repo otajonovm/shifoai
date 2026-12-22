@@ -2,15 +2,21 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import {
   buildInstagramAuthorizeUrl,
+  buildInstagramUnifiedAuthorizeUrl,
   exchangeInstagramAuthCode,
   exchangeInstagramLongLivedToken,
+  exchangeInstagramUnifiedAuthCode,
   fetchInstagramProfile,
+  instagramTokenExpiresAt,
+  resolveInstagramUnifiedAccount,
   sendInstagramTextMessage,
+  subscribeInstagramUnifiedWebhooks,
   subscribeInstagramWebhooks,
 } from "@shifoai/channels";
 import { withClinic, type PrismaClient } from "@shifoai/db";
@@ -36,6 +42,7 @@ type FetchLike = typeof fetch;
 
 @Injectable()
 export class InstagramChannelService {
+  private readonly logger = new Logger(InstagramChannelService.name);
   private fetchFn: FetchLike = fetch;
 
   constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
@@ -80,12 +87,20 @@ export class InstagramChannelService {
       throw new ServiceUnavailableException("Shifrlash kaliti sozlanmagan.");
     }
     const state = signInstagramOAuthState(clinicId);
+    const redirectUri = instagramRedirectUri();
     return {
-      url: buildInstagramAuthorizeUrl({
-        appId: meta.appId,
-        redirectUri: instagramRedirectUri(),
-        state,
-      }),
+      url: meta.unifiedLogin
+        ? buildInstagramUnifiedAuthorizeUrl({
+            appId: meta.appId,
+            configId: meta.loginConfigId,
+            redirectUri,
+            state,
+          })
+        : buildInstagramAuthorizeUrl({
+            appId: meta.appId,
+            redirectUri,
+            state,
+          }),
     };
   }
 
@@ -117,27 +132,14 @@ export class InstagramChannelService {
     }
 
     try {
-      const shortLived = await exchangeInstagramAuthCode(this.fetchFn, {
-        appId: meta.appId,
-        appSecret: meta.appSecret,
-        redirectUri: instagramRedirectUri(),
-        code,
-      });
-      const longLived = await exchangeInstagramLongLivedToken(this.fetchFn, {
-        appSecret: meta.appSecret,
-        shortLivedToken: shortLived.accessToken,
-      });
-      const profile = await fetchInstagramProfile(this.fetchFn, longLived.accessToken);
-      const taken = await this.clinicIdForAccount(profile.igAccountId);
+      const connected = meta.unifiedLogin
+        ? await this.completeUnifiedLogin(meta, code)
+        : await this.completeInstagramLogin(meta, code);
+      const taken = await this.clinicIdForAccount(connected.profile.igAccountId);
       if (taken && taken !== verified.clinicId) {
         return instagramSettingsRedirect({ error: "account_in_use" });
       }
-      const expiresAt =
-        longLived.expiresIn && longLived.expiresIn > 0
-          ? new Date(Date.now() + longLived.expiresIn * 1000)
-          : new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
-      const subscribed = await subscribeInstagramWebhooks(this.fetchFn, longLived.accessToken);
-      const sealed = sealInstagramToken(longLived.accessToken, key);
+      const sealed = sealInstagramToken(connected.accessToken, key);
 
       await withClinic(this.prisma, verified.clinicId, async (tx) => {
         const clinic = await tx.clinic.findUnique({
@@ -149,26 +151,26 @@ export class InstagramChannelService {
           where: { clinicId: verified.clinicId },
           create: {
             clinicId: verified.clinicId,
-            igAccountId: profile.igAccountId,
-            igUserId: profile.igUserId ?? shortLived.userId,
-            username: profile.username,
-            displayName: profile.displayName,
+            igAccountId: connected.profile.igAccountId,
+            igUserId: connected.profile.igUserId ?? connected.userId,
+            username: connected.profile.username,
+            displayName: connected.profile.displayName,
             accessTokenEnc: sealed,
-            tokenExpiresAt: expiresAt,
+            tokenExpiresAt: connected.expiresAt,
             status: "connected",
             isEnabled: true,
-            webhookSubscribed: subscribed,
+            webhookSubscribed: connected.subscribed,
           },
           update: {
-            igAccountId: profile.igAccountId,
-            igUserId: profile.igUserId ?? shortLived.userId,
-            username: profile.username,
-            displayName: profile.displayName,
+            igAccountId: connected.profile.igAccountId,
+            igUserId: connected.profile.igUserId ?? connected.userId,
+            username: connected.profile.username,
+            displayName: connected.profile.displayName,
             accessTokenEnc: sealed,
-            tokenExpiresAt: expiresAt,
+            tokenExpiresAt: connected.expiresAt,
             status: "connected",
             isEnabled: true,
-            webhookSubscribed: subscribed,
+            webhookSubscribed: connected.subscribed,
           },
         });
         await tx.auditLog.create({
@@ -179,7 +181,7 @@ export class InstagramChannelService {
             action: "channel.instagram.connect",
             entityType: "instagram_connection",
             entityId: verified.clinicId,
-            metadata: { webhookSubscribed: subscribed },
+            metadata: { webhookSubscribed: connected.subscribed },
           },
         });
       });
@@ -265,7 +267,15 @@ export class InstagramChannelService {
       };
     }
     try {
-      const profile = await fetchInstagramProfile(this.fetchFn, token);
+      const meta = readMetaAppConfig();
+      const profile = meta.unifiedLogin
+        ? await resolveInstagramUnifiedAccount(this.fetchFn, {
+            accessToken: token,
+            appId: meta.appId,
+            appSecret: meta.appSecret,
+            preferredIgAccountId: status.igAccountId,
+          })
+        : await fetchInstagramProfile(this.fetchFn, token);
       await withClinic(this.prisma, clinicId, async (tx) => {
         await tx.instagramConnection.update({
           where: { clinicId },
@@ -343,12 +353,104 @@ export class InstagramChannelService {
     recipientId: string,
     text: string,
   ): Promise<{ externalMessageId: string } | null> {
-    const token = await this.readAccessToken(clinicId);
-    if (!token) return null;
+    const connection = await this.readConnectedAccount(clinicId);
+    if (!connection) return null;
     return sendInstagramTextMessage(this.fetchFn, {
-      accessToken: token,
+      accessToken: connection.accessToken,
       recipientId,
       text,
+      igAccountId: connection.igAccountId,
+    });
+  }
+
+  private async completeInstagramLogin(
+    meta: ReturnType<typeof readMetaAppConfig>,
+    code: string,
+  ): Promise<{
+    accessToken: string;
+    userId: string | null;
+    expiresAt: Date | null;
+    subscribed: boolean;
+    profile: { igAccountId: string; igUserId: string | null; username: string | null; displayName: string | null };
+  }> {
+    const shortLived = await exchangeInstagramAuthCode(this.fetchFn, {
+      appId: meta.appId,
+      appSecret: meta.appSecret,
+      redirectUri: instagramRedirectUri(),
+      code,
+    });
+    const longLived = await exchangeInstagramLongLivedToken(this.fetchFn, {
+      appSecret: meta.appSecret,
+      shortLivedToken: shortLived.accessToken,
+    });
+    const profile = await fetchInstagramProfile(this.fetchFn, longLived.accessToken);
+    const subscribed = await subscribeInstagramWebhooks(this.fetchFn, longLived.accessToken);
+    if (!subscribed) {
+      this.logger.warn("Instagram webhook subscription was not confirmed");
+    }
+    return {
+      accessToken: longLived.accessToken,
+      userId: shortLived.userId,
+      expiresAt: instagramTokenExpiresAt(longLived.expiresIn, 60),
+      subscribed,
+      profile,
+    };
+  }
+
+  private async completeUnifiedLogin(
+    meta: ReturnType<typeof readMetaAppConfig>,
+    code: string,
+  ): Promise<{
+    accessToken: string;
+    userId: string | null;
+    expiresAt: Date | null;
+    subscribed: boolean;
+    profile: { igAccountId: string; igUserId: string | null; username: string | null; displayName: string | null };
+  }> {
+    const exchanged = await exchangeInstagramUnifiedAuthCode(this.fetchFn, {
+      appId: meta.appId,
+      appSecret: meta.appSecret,
+      redirectUri: instagramRedirectUri(),
+      code,
+    });
+    const profile = await resolveInstagramUnifiedAccount(this.fetchFn, {
+      accessToken: exchanged.accessToken,
+      appId: meta.appId,
+      appSecret: meta.appSecret,
+    });
+    const subscribed = await subscribeInstagramUnifiedWebhooks(
+      this.fetchFn,
+      exchanged.accessToken,
+      profile.igAccountId,
+    );
+    if (!subscribed) {
+      this.logger.warn("Instagram webhook subscription was not confirmed");
+    }
+    return {
+      accessToken: exchanged.accessToken,
+      userId: exchanged.userId,
+      expiresAt: instagramTokenExpiresAt(exchanged.expiresIn),
+      subscribed,
+      profile,
+    };
+  }
+
+  private async readConnectedAccount(
+    clinicId: string,
+  ): Promise<{ accessToken: string; igAccountId: string } | null> {
+    const key = readDataEncryptionKey();
+    if (!key) return null;
+    return withClinic(this.prisma, clinicId, async (tx) => {
+      const row = await tx.instagramConnection.findUnique({ where: { clinicId } });
+      if (!row?.accessTokenEnc || row.status !== "connected") return null;
+      try {
+        return {
+          accessToken: openInstagramToken(row.accessTokenEnc, key),
+          igAccountId: row.igAccountId,
+        };
+      } catch {
+        return null;
+      }
     });
   }
 }

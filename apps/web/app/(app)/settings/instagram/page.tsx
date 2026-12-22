@@ -158,7 +158,13 @@ export default function InstagramSettingsPage() {
                 </div>
                 <div>
                   <dt>Token muddati</dt>
-                  <dd>{formatTashkentDateTime(connection.tokenExpiresAt)}</dd>
+                  <dd>
+                    {connection.tokenExpiresAt
+                      ? formatTashkentDateTime(connection.tokenExpiresAt)
+                      : connection.connected
+                        ? "Muddatsiz"
+                        : "—"}
+                  </dd>
                 </div>
                 <div>
                   <dt>Oxirgi webhook</dt>
