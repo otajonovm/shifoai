@@ -138,6 +138,7 @@ it("builds a Unified Login URL when a config id is provided", () => {
   expect(url.searchParams.get("redirect_uri")).toBe("https://api.example.test/callback");
   expect(url.searchParams.get("response_type")).toBe("code");
   expect(url.searchParams.get("override_default_response_type")).toBe("true");
+  expect(url.searchParams.get("prompt")).toBe("login");
   expect(url.searchParams.get("state")).toBe("state-1");
 });
 
@@ -169,9 +170,96 @@ it("exchanges a Unified Login code and accepts a non-expiring SUAT", async () =>
   expect(instagramTokenNeedsRefresh(null)).toBe(false);
 });
 
-it("resolves a Unified Login Instagram account from debug_token target ids", async () => {
+it("resolves a Unified Login Instagram account from assigned Instagram accounts first", async () => {
+  const requested: string[] = [];
   const fetchFn = vi.fn(async (input: URL | string) => {
     const url = new URL(String(input));
+    requested.push(url.pathname);
+    if (url.pathname.endsWith("/me/assigned_instagram_accounts")) {
+      expect(url.searchParams.get("fields")).toBe("id,username,name");
+      return {
+        ok: true,
+        json: async () => ({
+          data: [{ id: "ig-account-3", username: "asset_ig", name: "Asset IG" }],
+        }),
+      };
+    }
+    if (url.pathname.endsWith("/debug_token")) {
+      return {
+        ok: true,
+        json: async () => ({
+          data: {
+            granular_scopes: [{ scope: "instagram_basic", target_ids: ["ig-account-debug"] }],
+          },
+        }),
+      };
+    }
+    return { ok: false, json: async () => ({}) };
+  });
+
+  const profile = await resolveInstagramUnifiedAccount(
+    fetchFn as unknown as typeof fetch,
+    {
+      accessToken: "suat-token",
+      appId: "app-id-test",
+      appSecret: "app-secret-test",
+    },
+    { INSTAGRAM_GRAPH_VERSION: "v21.0" },
+  );
+  expect(profile).toEqual({
+    igAccountId: "ig-account-3",
+    igUserId: "ig-account-3",
+    username: "asset_ig",
+    displayName: "Asset IG",
+  });
+  expect(requested[0]).toBe("/v21.0/me/assigned_instagram_accounts");
+  expect(requested.some((path) => path.endsWith("/debug_token"))).toBe(false);
+  expect(requested.some((path) => path.endsWith("/me/accounts"))).toBe(false);
+});
+
+it("fills missing assigned account fields from the Instagram profile", async () => {
+  const fetchFn = vi.fn(async (input: URL | string) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/me/assigned_instagram_accounts")) {
+      return {
+        ok: true,
+        json: async () => ({ data: [{ id: "ig-account-3", username: "asset_ig" }] }),
+      };
+    }
+    if (url.pathname.endsWith("/ig-account-3")) {
+      return {
+        ok: true,
+        json: async () => ({ id: "ig-account-3", username: "asset_ig", name: "Asset IG" }),
+      };
+    }
+    return { ok: false, json: async () => ({}) };
+  });
+
+  const profile = await resolveInstagramUnifiedAccount(
+    fetchFn as unknown as typeof fetch,
+    {
+      accessToken: "suat-token",
+      appId: "app-id-test",
+      appSecret: "app-secret-test",
+    },
+    { INSTAGRAM_GRAPH_VERSION: "v21.0" },
+  );
+  expect(profile).toEqual({
+    igAccountId: "ig-account-3",
+    igUserId: "ig-account-3",
+    username: "asset_ig",
+    displayName: "Asset IG",
+  });
+});
+
+it("falls back to debug_token target ids when assigned Instagram accounts are empty", async () => {
+  const requested: string[] = [];
+  const fetchFn = vi.fn(async (input: URL | string) => {
+    const url = new URL(String(input));
+    requested.push(url.pathname);
+    if (url.pathname.endsWith("/me/assigned_instagram_accounts")) {
+      return { ok: true, json: async () => ({ data: [] }) };
+    }
     if (url.pathname.endsWith("/debug_token")) {
       return {
         ok: true,
@@ -209,11 +297,53 @@ it("resolves a Unified Login Instagram account from debug_token target ids", asy
     username: "clinic_ig",
     displayName: "Clinic IG",
   });
+  expect(requested[0]).toBe("/v21.0/me/assigned_instagram_accounts");
+});
+
+it("falls back to debug_token when assigned Instagram accounts fail", async () => {
+  const fetchFn = vi.fn(async (input: URL | string) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/me/assigned_instagram_accounts")) {
+      throw new Error("assigned lookup failed");
+    }
+    if (url.pathname.endsWith("/debug_token")) {
+      return {
+        ok: true,
+        json: async () => ({
+          data: {
+            granular_scopes: [{ scope: "instagram_manage_messages", target_ids: ["ig-account-1"] }],
+          },
+        }),
+      };
+    }
+    if (url.pathname.endsWith("/ig-account-1")) {
+      return {
+        ok: true,
+        json: async () => ({ id: "ig-account-1", username: "clinic_ig", name: "Clinic IG" }),
+      };
+    }
+    return { ok: false, json: async () => ({}) };
+  });
+
+  const profile = await resolveInstagramUnifiedAccount(
+    fetchFn as unknown as typeof fetch,
+    {
+      accessToken: "suat-token",
+      appId: "app-id-test",
+      appSecret: "app-secret-test",
+    },
+    { INSTAGRAM_GRAPH_VERSION: "v21.0" },
+  );
+  expect(profile.igAccountId).toBe("ig-account-1");
+  expect(profile.username).toBe("clinic_ig");
 });
 
 it("resolves a Page-linked Instagram account from me/accounts", async () => {
   const fetchFn = vi.fn(async (input: URL | string) => {
     const url = new URL(String(input));
+    if (url.pathname.endsWith("/me/assigned_instagram_accounts")) {
+      return { ok: false, json: async () => ({ error: { message: "unavailable" } }) };
+    }
     if (url.pathname.endsWith("/me/accounts")) {
       return {
         ok: true,
@@ -252,36 +382,6 @@ it("resolves a Page-linked Instagram account from me/accounts", async () => {
   );
   expect(profile.igAccountId).toBe("ig-account-2");
   expect(profile.username).toBe("page_ig");
-});
-
-it("resolves a directly granted Business Asset from assigned Instagram accounts", async () => {
-  const fetchFn = vi.fn(async (input: URL | string) => {
-    const url = new URL(String(input));
-    if (url.pathname.endsWith("/me/assigned_instagram_accounts")) {
-      return {
-        ok: true,
-        json: async () => ({ data: [{ id: "ig-account-3", username: "asset_ig" }] }),
-      };
-    }
-    if (url.pathname.endsWith("/ig-account-3")) {
-      return {
-        ok: true,
-        json: async () => ({ id: "ig-account-3", username: "asset_ig", name: "Asset IG" }),
-      };
-    }
-    return { ok: false, json: async () => ({}) };
-  });
-
-  const profile = await resolveInstagramUnifiedAccount(
-    fetchFn as unknown as typeof fetch,
-    {
-      accessToken: "suat-token",
-      appId: "app-id-test",
-      appSecret: "app-secret-test",
-    },
-    { INSTAGRAM_GRAPH_VERSION: "v21.0" },
-  );
-  expect(profile.igAccountId).toBe("ig-account-3");
 });
 
 it("treats Unified Login webhook subscribe failures as best-effort", async () => {

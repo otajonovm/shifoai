@@ -274,6 +274,7 @@ export function buildInstagramUnifiedAuthorizeUrl(
   url.searchParams.set("redirect_uri", input.redirectUri);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("override_default_response_type", "true");
+  url.searchParams.set("prompt", "login");
   url.searchParams.set("state", input.state);
   return url.toString();
 }
@@ -474,7 +475,44 @@ async function fetchInstagramUnifiedProfile(
   };
 }
 
-async function collectUnifiedCandidateIds(
+function profileFromAssignedAccount(rowValue: unknown): InstagramProfile | null {
+  const row = asRecord(rowValue);
+  const id = asString(row?.["id"]);
+  if (!id) return null;
+  return {
+    igAccountId: id,
+    igUserId: id,
+    username: asString(row?.["username"]),
+    displayName: asString(row?.["name"]),
+  };
+}
+
+async function fetchAssignedInstagramAccounts(
+  fetchFn: FetchLike,
+  accessToken: string,
+  env: NodeJS.ProcessEnv,
+): Promise<InstagramProfile[]> {
+  try {
+    const assignedUrl = new URL(`${facebookGraphBase(env)}/me/assigned_instagram_accounts`);
+    assignedUrl.searchParams.set("fields", "id,username,name");
+    const assignedResponse = await fetchFn(assignedUrl, {
+      headers: graphAuthHeaders(accessToken),
+    });
+    if (!assignedResponse.ok) return [];
+    const payload = await readGraphJson(assignedResponse);
+    const rows = Array.isArray(payload?.["data"]) ? payload["data"] : [];
+    const profiles: InstagramProfile[] = [];
+    for (const rowValue of rows) {
+      const profile = profileFromAssignedAccount(rowValue);
+      if (profile) profiles.push(profile);
+    }
+    return profiles;
+  } catch {
+    return [];
+  }
+}
+
+async function collectUnifiedFallbackCandidateIds(
   fetchFn: FetchLike,
   input: { accessToken: string; appId: string; appSecret: string },
   env: NodeJS.ProcessEnv,
@@ -507,24 +545,7 @@ async function collectUnifiedCandidateIds(
       }
     }
   } catch {
-    // Discovery continues with the remaining Graph endpoints.
-  }
-
-  try {
-    const assignedUrl = new URL(`${facebookGraphBase(env)}/me/assigned_instagram_accounts`);
-    assignedUrl.searchParams.set("fields", "id,username,name");
-    const assignedResponse = await fetchFn(assignedUrl, {
-      headers: graphAuthHeaders(input.accessToken),
-    });
-    if (assignedResponse.ok) {
-      const payload = await readGraphJson(assignedResponse);
-      const rows = Array.isArray(payload?.["data"]) ? payload["data"] : [];
-      for (const rowValue of rows) {
-        push(asString(asRecord(rowValue)?.["id"]));
-      }
-    }
-  } catch {
-    // Page-linked and debug_token discovery still run.
+    // Page-linked discovery still runs.
   }
 
   try {
@@ -543,10 +564,34 @@ async function collectUnifiedCandidateIds(
       }
     }
   } catch {
-    // Candidate list may still contain ids from earlier steps.
+    // Candidate list may still contain ids from debug_token.
   }
 
   return candidates;
+}
+
+async function resolveAssignedInstagramAccount(
+  fetchFn: FetchLike,
+  accessToken: string,
+  env: NodeJS.ProcessEnv,
+): Promise<InstagramProfile | null> {
+  const assigned = await fetchAssignedInstagramAccounts(fetchFn, accessToken, env);
+  const primary = assigned[0];
+  if (!primary) return null;
+  if (primary.username && primary.displayName) return primary;
+  const enriched = await fetchInstagramUnifiedProfile(
+    fetchFn,
+    accessToken,
+    primary.igAccountId,
+    env,
+  );
+  if (!enriched) return primary;
+  return {
+    igAccountId: primary.igAccountId,
+    igUserId: primary.igUserId,
+    username: primary.username ?? enriched.username,
+    displayName: primary.displayName ?? enriched.displayName,
+  };
 }
 
 export async function resolveInstagramUnifiedAccount(
@@ -565,7 +610,10 @@ export async function resolveInstagramUnifiedAccount(
     if (existing) return existing;
   }
 
-  const candidates = await collectUnifiedCandidateIds(fetchFn, input, env);
+  const assigned = await resolveAssignedInstagramAccount(fetchFn, input.accessToken, env);
+  if (assigned) return assigned;
+
+  const candidates = await collectUnifiedFallbackCandidateIds(fetchFn, input, env);
   for (const candidateId of candidates) {
     const profile = await fetchInstagramUnifiedProfile(fetchFn, input.accessToken, candidateId, env);
     if (profile) return profile;
