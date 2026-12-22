@@ -201,6 +201,11 @@ export type {
   StyleProfileDto,
 } from "./ai-style.js";
 export {
+  instagramConnectionSchema,
+  instagramConnectionStatusSchema,
+  instagramConnectionTestSchema,
+  instagramConnectUrlSchema,
+  instagramToggleSchema,
   telegramAccountSchema,
   telegramBusinessConnectionIdSchema,
   telegramConnectTokenResponseSchema,
@@ -211,6 +216,11 @@ export {
   telegramPendingLinkSchema,
 } from "./channels.js";
 export type {
+  InstagramConnection,
+  InstagramConnectionStatus,
+  InstagramConnectionTest,
+  InstagramConnectUrl,
+  InstagramToggle,
   TelegramAccount,
   TelegramConnectTokenResponse,
   TelegramConnection,

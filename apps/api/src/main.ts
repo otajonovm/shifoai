@@ -17,7 +17,7 @@ function apiPort(): number {
 }
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   app.useBodyParser("json", { limit: "6mb" });
   app.useBodyParser("urlencoded", { extended: true, limit: "6mb" });
   const origin = process.env["WEB_ORIGIN"];
@@ -34,6 +34,8 @@ async function bootstrap(): Promise<void> {
       { path: "webhooks/:channel", method: RequestMethod.POST },
       { path: "webhooks/telegram", method: RequestMethod.POST },
       { path: "webhooks/telegram/:clinicSlug", method: RequestMethod.POST },
+      { path: "webhooks/instagram", method: RequestMethod.GET },
+      { path: "webhooks/instagram", method: RequestMethod.POST },
     ],
   });
   app.enableCors({

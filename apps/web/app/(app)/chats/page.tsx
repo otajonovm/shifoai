@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Bot, Search, Send, Sparkles } from "lucide-react";
+import { AlertTriangle, Bot, Camera, Search, Send, Sparkles } from "lucide-react";
 import type {
   ConversationDetail,
   ConversationListFilter,
@@ -20,6 +20,13 @@ const FILTERS: Array<{ id: ConversationListFilter; label: string }> = [
   { id: "AI_ACTIVE", label: "AI faol" },
   { id: "RESOLVED", label: "Yopilgan" },
 ];
+
+function channelLabel(channel: ConversationListItem["channel"]): string {
+  if (channel === "telegram_business") return "Telegram Business";
+  if (channel === "instagram") return "Instagram";
+  if (channel === "whatsapp") return "WhatsApp";
+  return "Demo";
+}
 
 function senderLabel(sender: string): string {
   if (sender === "patient") return "Bemor";
@@ -248,6 +255,13 @@ export default function ChatsPage() {
                       >
                         {CONVERSATION_STATUS_LABEL[item.status]}
                       </Badge>
+                      {item.channel === "instagram" ? (
+                        <Badge tone="info">
+                          <Camera size={12} aria-hidden="true" /> Instagram
+                        </Badge>
+                      ) : item.channel === "telegram_business" ? (
+                        <Badge tone="neutral">Telegram</Badge>
+                      ) : null}
                       {item.emergencyFlagged ? (
                         <Badge tone="danger">103</Badge>
                       ) : null}
@@ -281,7 +295,7 @@ export default function ChatsPage() {
                 <div>
                   <h2>{detail.patientName ?? detail.externalUserName ?? "Suhbat"}</h2>
                   <p>
-                    {detail.channel === "telegram_business" ? "Telegram Business" : "Demo"} ·{" "}
+                    {channelLabel(detail.channel)} ·{" "}
                     {detail.within24hWindow ? "24 soat oynasi ochiq" : "24 soat oynasi yopiq"}
                   </p>
                 </div>

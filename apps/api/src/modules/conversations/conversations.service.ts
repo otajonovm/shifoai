@@ -23,6 +23,7 @@ import {
 } from "@shifoai/ai";
 import {
   createTelegramBusinessAdapterFromEnv,
+  parseInstagramWebhook,
   type ChannelAdapter,
   type InboundMessage,
 } from "@shifoai/channels";
@@ -43,6 +44,7 @@ import { AiService } from "../ai/ai.service.js";
 import { AiStyleService } from "../ai-style/ai-style.service.js";
 import { AppointmentsService } from "../appointments/appointments.service.js";
 import { ChannelsService } from "../channels/channels.service.js";
+import { InstagramChannelService } from "../channels/instagram.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -174,11 +176,12 @@ export class ConversationsService {
 
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
-    ai: AiService,
-    private readonly appointments: AppointmentsService,
-    private readonly notifications: NotificationsService,
-    private readonly channels: ChannelsService,
-    @Optional() private readonly style?: AiStyleService,
+    @Inject(AiService) ai: AiService,
+    @Inject(AppointmentsService) private readonly appointments: AppointmentsService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(ChannelsService) private readonly channels: ChannelsService,
+    @Optional() @Inject(AiStyleService) private readonly style?: AiStyleService,
+    @Optional() @Inject(InstagramChannelService) private readonly instagram?: InstagramChannelService,
   ) {
     this.channel = createTelegramBusinessAdapterFromEnv();
     this.llm = ai.llm;
@@ -331,6 +334,28 @@ export class ConversationsService {
           });
         } catch {
           // Local/dev may have no Telegram token — keep DB message.
+        }
+      }
+
+      if (
+        conversation.channel === "instagram" &&
+        conversation.externalChatId &&
+        within24h(conversation.lastPatientMessageAt, now)
+      ) {
+        try {
+          const sent = await this.instagram?.sendText(
+            clinicId,
+            conversation.externalChatId,
+            input.body,
+          );
+          if (sent) {
+            await tx.message.update({
+              where: { id: message.id },
+              data: { externalMessageId: sent.externalMessageId },
+            });
+          }
+        } catch {
+          // Keep the local doctor message if Instagram send fails.
         }
       }
 
@@ -487,6 +512,136 @@ export class ConversationsService {
     return { accepted: true };
   }
 
+  async handleInstagramWebhook(raw: unknown): Promise<{ accepted: true; duplicate?: boolean }> {
+    const events = parseInstagramWebhook(raw);
+    let duplicate = false;
+    for (const event of events) {
+      if (event.kind === "ignored" || !event.igAccountId) continue;
+      const clinicId = await this.instagram?.clinicIdForAccount(event.igAccountId);
+      if (!clinicId) continue;
+      await this.instagram?.markWebhook(clinicId);
+      if (event.kind === "echo") {
+        await this.ingestInstagramEcho(clinicId, event);
+        continue;
+      }
+      const result = await this.ingestInstagramInbound(clinicId, event);
+      if (result.duplicate) duplicate = true;
+    }
+    return duplicate ? { accepted: true, duplicate: true } : { accepted: true };
+  }
+
+  private async ingestInstagramInbound(
+    clinicId: string,
+    event: {
+      senderId: string;
+      messageId: string;
+      text: string;
+    },
+  ): Promise<{ accepted: true; duplicate?: boolean }> {
+    const skipAutomation = !(await this.instagram?.allowsAutomation(clinicId));
+    const prepared = await withClinic(this.prisma, clinicId, async (tx) => {
+      const existing = await tx.message.findFirst({
+        where: { clinicId, externalMessageId: event.messageId },
+      });
+      if (existing) return { duplicate: true as const, conversationId: existing.conversationId };
+
+      const displayName = "Instagram bemor";
+      let patient = await tx.patient.findFirst({
+        where: {
+          clinicId,
+          mergedIntoId: null,
+          conversations: { some: { clinicId, channel: "instagram", externalChatId: event.senderId } },
+        },
+      });
+      if (!patient) {
+        patient = await tx.patient.create({
+          data: {
+            clinicId,
+            fullName: displayName,
+            familyRelation: "O'zi",
+          },
+        });
+      }
+
+      let conversation = await tx.conversation.findFirst({
+        where: { clinicId, channel: "instagram", externalChatId: event.senderId },
+      });
+      if (!conversation) {
+        conversation = await tx.conversation.create({
+          data: {
+            clinicId,
+            channel: "instagram",
+            externalChatId: event.senderId,
+            externalUserName: displayName,
+            patientId: patient.id,
+            status: "ai_active",
+            lastMessageAt: new Date(),
+          },
+        });
+      } else if (!conversation.patientId) {
+        conversation = await tx.conversation.update({
+          where: { id: conversation.id },
+          data: { patientId: patient.id },
+        });
+      }
+      return { duplicate: false as const, conversationId: conversation.id };
+    });
+
+    if (prepared.duplicate) return { accepted: true, duplicate: true };
+
+    await this.ingestPatientText({
+      clinicId,
+      conversationId: prepared.conversationId,
+      text: event.text,
+      externalMessageId: event.messageId,
+      externalUserName: "Instagram bemor",
+      channel: "instagram",
+      skipAutomation,
+    });
+    return { accepted: true };
+  }
+
+  private async ingestInstagramEcho(
+    clinicId: string,
+    event: { recipientId: string; messageId: string; text: string },
+  ): Promise<void> {
+    const conversationId = await withClinic(this.prisma, clinicId, async (tx) => {
+      const existing = await tx.message.findFirst({
+        where: { clinicId, externalMessageId: event.messageId },
+      });
+      if (existing) return existing.conversationId;
+      let conversation = await tx.conversation.findFirst({
+        where: { clinicId, channel: "instagram", externalChatId: event.recipientId },
+      });
+      if (!conversation) {
+        conversation = await tx.conversation.create({
+          data: {
+            clinicId,
+            channel: "instagram",
+            externalChatId: event.recipientId,
+            externalUserName: "Instagram bemor",
+            status: "handed_off",
+            handoffReason: "Shifokor Instagramda javob yozdi",
+            handoffAt: new Date(),
+            lastMessageAt: new Date(),
+          },
+        });
+      }
+      return conversation.id;
+    });
+
+    await this.ingestDoctorText({
+      clinicId,
+      conversationId,
+      text: event.text,
+      externalMessageId: event.messageId,
+      patientName: "Instagram bemor",
+      source: "instagram",
+      handoffReason: "Shifokor Instagramda javob yozdi",
+    });
+    this.style?.scheduleLiveRefresh(clinicId);
+  }
+
   private async ingestTelegramInbound(
     inbound: InboundMessage,
   ): Promise<{ accepted: true; duplicate?: boolean }> {
@@ -585,6 +740,8 @@ export class ConversationsService {
     externalMessageId?: string | null;
     businessConnectionId?: string | null;
     patientName?: string | null;
+    source?: "telegram_business" | "instagram";
+    handoffReason?: string;
   }): Promise<void> {
     await withClinic(this.prisma, params.clinicId, async (tx) => {
       const conversation = await tx.conversation.findFirst({
@@ -632,14 +789,15 @@ export class ConversationsService {
           senderType: "doctor",
           body,
           externalMessageId: params.externalMessageId ?? null,
-          metadata: { source: "telegram_business" },
+          metadata: { source: params.source ?? "telegram_business" },
         },
       });
       await tx.conversation.update({
         where: { id: conversation.id },
         data: {
           status: "handed_off",
-          handoffReason: conversation.handoffReason ?? "Shifokor Telegramda javob yozdi",
+          handoffReason:
+            conversation.handoffReason ?? params.handoffReason ?? "Shifokor Telegramda javob yozdi",
           handoffAt: conversation.handoffAt ?? now,
           lastMessageAt: now,
           unreadCount: 0,
@@ -657,7 +815,7 @@ export class ConversationsService {
     text: string;
     externalMessageId?: string | null;
     externalUserName?: string | null;
-    channel: "telegram_business" | "demo";
+    channel: "telegram_business" | "demo" | "instagram";
     businessConnectionId?: string | null;
     actorId?: string;
     skipAutomation?: boolean;
@@ -1025,6 +1183,22 @@ export class ConversationsService {
         // ignore outbound failures in local/dev
       }
     }
+
+    if (
+      params.channel === "instagram" &&
+      saved.conversation.externalChatId &&
+      within24h(saved.now, saved.now)
+    ) {
+      try {
+        await this.instagram?.sendText(
+          params.clinicId,
+          saved.conversation.externalChatId,
+          replyText,
+        );
+      } catch {
+        // ignore outbound failures in local/dev
+      }
+    }
   }
 
   private async persistAiReply(
@@ -1161,7 +1335,7 @@ export class ConversationsService {
           patientId: patient.id,
           serviceId,
           startAt: startsAt,
-          notes: "AI (Telegram/demo) orqali yozildi",
+          notes: "AI (Telegram/Instagram/demo) orqali yozildi",
           source: "telegram_business",
         });
         await withClinic(this.prisma, clinicId, (tx) =>

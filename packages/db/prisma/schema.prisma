@@ -83,6 +83,14 @@ enum ChannelConnectionStatus {
   @@map("channel_connection_status")
 }
 
+enum InstagramConnectionStatus {
+  connected
+  disconnected
+  error
+
+  @@map("instagram_connection_status")
+}
+
 enum AppointmentStatus {
   scheduled
   confirmed
@@ -162,6 +170,7 @@ model Clinic {
   refreshTokens         RefreshToken[]
   telegramLinkTokens    TelegramLinkToken[]
   styleProfile          ClinicStyleProfile?
+  instagramConnection   InstagramConnection?
 
   @@map("clinics")
 }
@@ -466,6 +475,31 @@ model ChannelConnection {
   @@unique([clinicId, channel, businessConnectionId])
   @@index([clinicId, status])
   @@map("channel_connections")
+}
+
+/// Per-clinic Instagram professional account. Access tokens are AES-256-GCM envelopes.
+model InstagramConnection {
+  id                 String                     @id @default(cuid())
+  clinicId           String                     @unique @map("clinic_id")
+  clinic             Clinic                     @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  /// Instagram professional account id used by webhooks (`entry.id`).
+  igAccountId        String                     @unique @map("ig_account_id")
+  /// App-scoped Instagram user id from OAuth, when Meta returns a distinct value.
+  igUserId           String?                    @map("ig_user_id")
+  username           String?
+  displayName        String?                    @map("display_name")
+  /// AES-256-GCM envelope from @shifoai/crypto. Never log this value.
+  accessTokenEnc     String?                    @map("access_token_enc")
+  tokenExpiresAt     DateTime?                  @map("token_expires_at")
+  status             InstagramConnectionStatus  @default(disconnected)
+  isEnabled          Boolean                    @default(true) @map("is_enabled")
+  webhookSubscribed  Boolean                    @default(false) @map("webhook_subscribed")
+  lastWebhookAt      DateTime?                  @map("last_webhook_at")
+  createdAt          DateTime                   @default(now()) @map("created_at")
+  updatedAt          DateTime                   @updatedAt @map("updated_at")
+
+  @@index([clinicId, status])
+  @@map("instagram_connections")
 }
 
 model Conversation {

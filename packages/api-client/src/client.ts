@@ -41,6 +41,10 @@ import {
   todayDashboardResponseSchema,
   workingHoursListSchema,
   workingHoursUpdateSchema,
+  instagramConnectionSchema,
+  instagramConnectionTestSchema,
+  instagramConnectUrlSchema,
+  instagramToggleSchema,
   telegramConnectTokenResponseSchema,
   telegramConnectionSchema,
   telegramConnectionTestSchema,
@@ -91,6 +95,10 @@ import {
   type TodayDashboardResponse,
   type WorkingHoursList,
   type WorkingHoursUpdate,
+  type InstagramConnection,
+  type InstagramConnectionTest,
+  type InstagramConnectUrl,
+  type InstagramToggle,
   type TelegramConnectTokenResponse,
   type TelegramConnection,
   type TelegramConnectionTest,
@@ -437,6 +445,27 @@ export class ApiClient {
 
   async disconnectTelegramConnection(): Promise<TelegramConnection> {
     return this.request("DELETE", "/api/v1/channels/telegram", telegramConnectionSchema);
+  }
+
+  async getInstagramConnection(): Promise<InstagramConnection> {
+    return this.request("GET", "/api/v1/channels/instagram/status", instagramConnectionSchema);
+  }
+
+  async getInstagramConnectUrl(): Promise<InstagramConnectUrl> {
+    return this.request("GET", "/api/v1/channels/instagram/connect-url", instagramConnectUrlSchema);
+  }
+
+  async toggleInstagramConnection(body: InstagramToggle): Promise<InstagramConnection> {
+    const payload = instagramToggleSchema.parse(body);
+    return this.request("PATCH", "/api/v1/channels/instagram/toggle", instagramConnectionSchema, payload);
+  }
+
+  async testInstagramConnection(): Promise<InstagramConnectionTest> {
+    return this.request("POST", "/api/v1/channels/instagram/test", instagramConnectionTestSchema);
+  }
+
+  async disconnectInstagramConnection(): Promise<InstagramConnection> {
+    return this.request("DELETE", "/api/v1/channels/instagram", instagramConnectionSchema);
   }
 
   private async request<T>(

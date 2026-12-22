@@ -2,6 +2,7 @@ import { BullModule } from "@nestjs/bullmq";
 import { Module } from "@nestjs/common";
 import { UnconfiguredLlmAdapter, UnconfiguredSttAdapter } from "@shifoai/ai";
 import { createPrismaClient } from "@shifoai/db";
+import { ChannelOutboundProcessor } from "./channel-outbound.processor.js";
 import { DoctorNotificationsProcessor } from "./doctor-notifications.processor.js";
 import { PRISMA } from "./prisma.js";
 import { WORKER_QUEUES } from "./queues.js";
@@ -42,6 +43,7 @@ export const workerAdapters = {
       },
     },
     DoctorNotificationsProcessor,
+    ChannelOutboundProcessor,
   ],
 })
 export class WorkerModule {}

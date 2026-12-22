@@ -1,18 +1,31 @@
 import {
   Body,
   Controller,
+  Get,
   Headers,
   HttpCode,
   Param,
   Post,
+  Query,
+  Inject,
+  Req,
+  Res,
   UnauthorizedException,
 } from "@nestjs/common";
+import {
+  verifyInstagramWebhookChallenge,
+  verifyInstagramWebhookSignature,
+} from "@shifoai/channels";
 import { webhookAckSchema, type WebhookAck } from "@shifoai/schemas";
+import type { Request, Response } from "express";
 import { ConversationsService } from "../modules/conversations/conversations.service.js";
+import { readMetaAppConfig } from "../modules/channels/instagram-state.js";
+
+type RawBodyRequest = Request & { rawBody?: Buffer };
 
 @Controller("webhooks")
 export class WebhooksController {
-  constructor(private readonly conversations: ConversationsService) {}
+  constructor(@Inject(ConversationsService) private readonly conversations: ConversationsService) {}
 
   @Post("telegram")
   @HttpCode(200)
@@ -41,9 +54,48 @@ export class WebhooksController {
     return webhookAckSchema.parse({ accepted: true });
   }
 
+  @Get("instagram")
+  instagramChallenge(
+    @Query("hub.mode") mode: string | undefined,
+    @Query("hub.verify_token") verifyToken: string | undefined,
+    @Query("hub.challenge") challenge: string | undefined,
+    @Res() res: Response,
+  ): void {
+    const expected = readMetaAppConfig().verifyToken;
+    const accepted = verifyInstagramWebhookChallenge({
+      mode,
+      verifyToken,
+      challenge,
+      expectedToken: expected,
+    });
+    if (!accepted) {
+      res.status(403).send("Forbidden");
+      return;
+    }
+    res.status(200).type("text/plain").send(accepted);
+  }
+
+  @Post("instagram")
+  @HttpCode(200)
+  async instagram(
+    @Headers("x-hub-signature-256") signature: string | undefined,
+    @Req() req: RawBodyRequest,
+    @Body() body: unknown,
+    @Res() res: Response,
+  ): Promise<void> {
+    const secret = readMetaAppConfig().appSecret;
+    const raw = req.rawBody ?? Buffer.from(JSON.stringify(body ?? {}));
+    if (!verifyInstagramWebhookSignature(raw, signature, secret)) {
+      res.status(401).type("text/plain").send("Unauthorized");
+      return;
+    }
+    res.status(200).type("text/plain").send("EVENT_RECEIVED");
+    void this.conversations.handleInstagramWebhook(body).catch(() => undefined);
+  }
+
   @Post(":channel")
   accept(@Param("channel") channel: string): WebhookAck {
-    if (channel === "telegram") {
+    if (channel === "telegram" || channel === "instagram") {
       return webhookAckSchema.parse({ accepted: true });
     }
     return webhookAckSchema.parse({ accepted: true });

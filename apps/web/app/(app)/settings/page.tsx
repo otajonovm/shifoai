@@ -9,11 +9,13 @@ import {
   CalendarClock,
   Globe,
   LogOut,
+  Camera,
   MessageCircle,
   Receipt,
   Send,
 } from "lucide-react";
-import type { TelegramConnectionStatus } from "@shifoai/schemas";
+import type { InstagramConnection, TelegramConnectionStatus } from "@shifoai/schemas";
+import { instagramStatusLabel, instagramStatusTone } from "../../../lib/instagram-status";
 import { AppShell } from "../../../components/app-shell";
 import { ListGroup, ListItem, ListRow } from "../../../components/list-row";
 import { useAuth } from "../../../lib/auth-context";
@@ -25,6 +27,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const { logout, api, loading: authLoading, accessToken } = useAuth();
   const [telegramStatus, setTelegramStatus] = useState<TelegramConnectionStatus | null>(null);
+  const [instagram, setInstagram] = useState<InstagramConnection | null>(null);
 
   useEffect(() => {
     if (authLoading || !accessToken) return;
@@ -35,6 +38,26 @@ export default function SettingsPage() {
         if (!cancelled) setTelegramStatus(connection.status);
       } catch {
         if (!cancelled) setTelegramStatus("disconnected");
+      }
+      try {
+        const next = await api.getInstagramConnection();
+        if (!cancelled) setInstagram(next);
+      } catch {
+        if (!cancelled) {
+          setInstagram({
+            configured: false,
+            webhookUrl: null,
+            redirectUri: "/api/v1/channels/instagram/callback",
+            connected: false,
+            isEnabled: false,
+            username: null,
+            igAccountId: null,
+            tokenExpiresAt: null,
+            lastWebhookAt: null,
+            status: "disconnected",
+            displayName: null,
+          });
+        }
       }
     })();
     return () => {
@@ -70,6 +93,15 @@ export default function SettingsPage() {
                 href="/settings/telegram"
                 badgeLabel={telegramStatus ? telegramStatusLabel(telegramStatus) : "…"}
                 badgeTone={telegramStatus ? telegramStatusTone(telegramStatus) : "neutral"}
+              />
+            </ListItem>
+            <ListItem>
+              <ListRow
+                icon={Camera}
+                label="Instagram Direct"
+                href="/settings/instagram"
+                badgeLabel={instagram ? instagramStatusLabel(instagram) : "…"}
+                badgeTone={instagram ? instagramStatusTone(instagram) : "neutral"}
               />
             </ListItem>
             <ListItem>

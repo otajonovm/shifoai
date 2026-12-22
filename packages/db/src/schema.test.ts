@@ -91,6 +91,19 @@ it("documents RLS and the shifo_admin role", () => {
   }
   expect(schema).toContain('@@map("channel_connections")');
   expect(schema).toContain('@@map("clinic_style_profiles")');
+  expect(schema).toContain('@@map("instagram_connections")');
+  expect(modelBlock(schema, "InstagramConnection")).toMatch(/accessTokenEnc\s+String\?/);
+  expect(modelBlock(schema, "InstagramConnection")).toMatch(/igAccountId\s+String/);
+  const instagramMigration = readPackageFile(
+    "prisma/migrations/20251222140000_instagram_connections/migration.sql",
+  );
+  expect(instagramMigration).toContain("instagram_connections");
+  expect(instagramMigration).toContain("FORCE ROW LEVEL SECURITY");
+  expect(instagramMigration).toContain("instagram_lookup_account");
+  expect(instagramMigration).toContain(
+    "GRANT EXECUTE ON FUNCTION instagram_lookup_account(text) TO shifo_app",
+  );
+  expect(instagramMigration).not.toContain("BYPASSRLS");
   expect(modelBlock(schema, "ClinicStyleProfile")).toMatch(/profileJson\s+Json/);
   expect(modelBlock(schema, "ClinicStyleProfile")).toMatch(/enabled\s+Boolean/);
   const styleMigration = readPackageFile(
