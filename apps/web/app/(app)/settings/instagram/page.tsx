@@ -185,12 +185,35 @@ export default function InstagramSettingsPage() {
                 <div>
                   <dt>Webhook obunasi</dt>
                   <dd>
-                    <Badge tone={instagramWebhookTone(connection.webhookSubscribed)}>
-                      {instagramWebhookLabel(connection.webhookSubscribed)}
+                    <Badge
+                      tone={instagramWebhookTone(
+                        testResult?.webhookSubscribed ?? connection.webhookSubscribed,
+                      )}
+                    >
+                      {instagramWebhookLabel(
+                        testResult?.webhookSubscribed ?? connection.webhookSubscribed,
+                      )}
                     </Badge>
                   </dd>
                 </div>
               </dl>
+              {testResult ? (
+                <p className="shifo-muted">
+                  Tekshiruv natijasi: {instagramWebhookTestMessage(testResult.webhookSubscribed)}
+                </p>
+              ) : null}
+              {connection.connected || connection.status === "error" ? (
+                <div className="shifo-tg-actions" style={{ marginTop: 12 }}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => void testConnection()}
+                  >
+                    Ulanishni tekshirish
+                  </Button>
+                </div>
+              ) : null}
             </Card>
 
             {!connection.configured ? (
@@ -232,24 +255,6 @@ export default function InstagramSettingsPage() {
                   onChange={(next) => void toggle(next)}
                   label="Instagram Direct uchun AI avtomatik javob"
                 />
-                <div className="shifo-tg-actions">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => void testConnection()}
-                  >
-                    Ulanishni tekshirish
-                  </Button>
-                </div>
-                {testResult ? (
-                  <p className="shifo-muted">
-                    Webhook obunasi:{" "}
-                    <Badge tone={instagramWebhookTone(testResult.webhookSubscribed)}>
-                      {instagramWebhookLabel(testResult.webhookSubscribed)}
-                    </Badge>
-                  </p>
-                ) : null}
               </Card>
             ) : null}
 
