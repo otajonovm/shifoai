@@ -11,6 +11,8 @@ export type AiToolName = (typeof AI_TOOL_NAMES)[number];
 export interface AiToolCall {
   name: AiToolName;
   arguments: Record<string, unknown>;
+  id?: string;
+  thoughtSignature?: string;
 }
 
 export const geminiToolDeclarations = [

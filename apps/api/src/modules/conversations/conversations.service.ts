@@ -5,16 +5,19 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import {
-  buildUserTurn,
-  DENTAL_ADMIN_SYSTEM_PROMPT,
+  buildDentalAdminSystemPrompt,
+  buildMaskedHistoryContents,
   detectEmergency,
   estimateCostUsd,
   evaluateAiGuard,
   maskPii,
   preferLanguage,
+  runToolCallingLoop,
   startOfClinicDayUtc,
+  unmaskPii,
   type AiProvider,
   type AiToolCall,
+  type ToolFunctionResponse,
 } from "@shifoai/ai";
 import {
   createTelegramBusinessAdapterFromEnv,
@@ -132,6 +135,33 @@ function normalizeUzPhone(raw: string): string {
   if (digits.startsWith("0") && digits.length === 10) return `+998${digits.slice(1)}`;
   if (/^\d{9}$/.test(digits)) return `+998${digits}`;
   return digits.startsWith("+") ? digits : `+${digits}`;
+}
+
+function unmaskToolCall(call: AiToolCall, tokens: Record<string, string>): AiToolCall {
+  const args: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(call.arguments)) {
+    args[key] = typeof value === "string" ? unmaskPii(value, tokens) : value;
+  }
+  return { ...call, arguments: args };
+}
+
+function tashkentHm(iso: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Tashkent",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+}
+
+function workingHoursBreaks(value: unknown): Array<{ start: string; end: string }> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const start = "start" in item && typeof item.start === "string" ? item.start : "";
+    const end = "end" in item && typeof item.end === "string" ? item.end : "";
+    return start && end ? [{ start, end }] : [];
+  });
 }
 
 @Injectable()
@@ -676,81 +706,129 @@ export class ConversationsService {
       return;
     }
 
-    const knownNames = saved.conversation.patient?.fullName
-      ? [saved.conversation.patient.fullName]
-      : [];
-    const { masked } = maskPii(params.text, knownNames);
+    const knownNames = [saved.conversation.patient?.fullName, saved.conversation.externalUserName]
+      .map((name) => name?.trim() ?? "")
+      .filter((name) => name.length >= 3);
+    const language = preferLanguage(params.text);
     const startedAt = Date.now();
-    let completion;
+    let replyText = "";
+    let promptTokens = 0;
+    let completionTokens = 0;
     let runStatus: "success" | "error" = "success";
     let errorCode: string | null = null;
+    const toolCalls: AiToolCall[] = [];
+    const outcome: {
+      handoffReason: string | null;
+      linkedPatientId: string | null;
+      booked: { whenLabel: string; detail: string } | null;
+    } = {
+      handoffReason: null,
+      linkedPatientId: null,
+      booked: null,
+    };
+
     try {
-      completion = await this.llm.complete({
-        messages: [
-          { role: "system", content: DENTAL_ADMIN_SYSTEM_PROMPT },
-          {
-            role: "user",
-            content: buildUserTurn({
-              maskedPatientText: masked,
-              clinicName: saved.clinicName,
-              doctorName: saved.doctorName,
-              within24h: within24h(saved.now, saved.now),
-            }),
-          },
-        ],
+      const context = await withClinic(this.prisma, params.clinicId, async (tx) => {
+        const clinic = await tx.clinic.findFirstOrThrow({ where: { id: params.clinicId } });
+        const [services, hours, history] = await Promise.all([
+          tx.service.findMany({
+            where: { clinicId: params.clinicId, isActive: true },
+            orderBy: { sortOrder: "asc" },
+          }),
+          tx.workingHours.findMany({
+            where: { clinicId: params.clinicId },
+            orderBy: { weekday: "asc" },
+          }),
+          tx.message.findMany({
+            where: { clinicId: params.clinicId, conversationId: saved.conversation.id },
+            orderBy: { createdAt: "desc" },
+            take: 16,
+            select: { senderType: true, body: true },
+          }),
+        ]);
+        return { clinic, services, hours, history: history.reverse() };
       });
+
+      const maskedHistory = buildMaskedHistoryContents(context.history, knownNames);
+      const contents =
+        maskedHistory.contents.length > 0
+          ? maskedHistory.contents
+          : [
+              {
+                role: "user" as const,
+                parts: [{ text: maskPii(params.text, knownNames).masked }],
+              },
+            ];
+      const systemPrompt = buildDentalAdminSystemPrompt({
+        clinicName: context.clinic.name,
+        doctorName: context.clinic.doctorName,
+        address: context.clinic.address,
+        timezone: context.clinic.timezone || "Asia/Tashkent",
+        now: saved.now,
+        within24h: within24h(saved.now, saved.now),
+        services: context.services.map((service) => ({
+          id: service.id,
+          name: service.name,
+          durationMinutes: service.durationMinutes,
+          priceUzs: service.priceUzs,
+        })),
+        workingHours: context.hours.map((day) => ({
+          weekday: day.weekday,
+          isOpen: day.isOpen,
+          startTime: day.startTime,
+          endTime: day.endTime,
+          breaks: workingHoursBreaks(day.breaks),
+        })),
+      });
+
+      const loop = await runToolCallingLoop({
+        provider: this.llm,
+        systemPrompt,
+        contents,
+        language,
+        executeTools: async (calls) => {
+          const results: ToolFunctionResponse[] = [];
+          for (const call of calls) {
+            const toolResult = await this.executeTool(
+              params.clinicId,
+              saved.conversation.id,
+              unmaskToolCall(call, maskedHistory.tokens),
+            );
+            if (toolResult.handoff) {
+              outcome.handoffReason = toolResult.handoffReason ?? "AI shifokorga uzatdi";
+            }
+            if (toolResult.patientId) outcome.linkedPatientId = toolResult.patientId;
+            if (toolResult.booking) outcome.booked = toolResult.booking;
+            results.push({
+              name: call.name,
+              ...(call.id ? { id: call.id } : {}),
+              response: toolResult.response,
+            });
+          }
+          return results;
+        },
+      });
+      replyText = loop.text;
+      promptTokens = loop.inputTokens;
+      completionTokens = loop.outputTokens;
+      toolCalls.push(...loop.toolCalls);
     } catch (error) {
       runStatus = "error";
       errorCode = error instanceof Error ? error.message.slice(0, 120) : "LLM_ERROR";
-      completion = {
-        text:
-          preferLanguage(params.text) === "ru"
-            ? "Техническая ошибка. Подключаю врача."
-            : "Texnik xato. Shifokorga ulayman.",
-        inputTokens: 0,
-        outputTokens: 0,
-        toolCalls: [
-          {
-            name: "handoff_to_doctor" as const,
-            arguments: { reason: "AI xatosi" },
-          },
-        ],
-      };
+      replyText =
+        language === "ru"
+          ? "Техническая ошибка. Подключаю врача."
+          : "Texnik xato. Shifokorga ulayman.";
+      outcome.handoffReason = "AI xatosi";
     }
+
     const latencyMs = Date.now() - startedAt;
-    const promptTokens = completion.inputTokens;
-    const completionTokens = completion.outputTokens;
     const totalTokens = promptTokens + completionTokens;
     const estimatedCostUsd = estimateCostUsd({
       provider: this.llm.provider,
       promptTokens,
       completionTokens,
     });
-
-    let replyText = completion.text.replace(/```json[\s\S]*?```/g, "").trim();
-    const toolCalls = completion.toolCalls ?? [];
-    let handoffReason: string | null = null;
-    let linkedPatientId: string | null = null;
-    let booked: { whenLabel: string; detail: string } | null = null;
-
-    for (const call of toolCalls) {
-      const toolResult = await this.executeTool(params.clinicId, saved.conversation.id, call);
-      if (toolResult.handoff) {
-        handoffReason = toolResult.handoffReason ?? "AI shifokorga uzatdi";
-      }
-      if (toolResult.patientId) linkedPatientId = toolResult.patientId;
-      if (toolResult.booking) booked = toolResult.booking;
-      if (toolResult.userVisibleNote) {
-        replyText = `${replyText}\n\n${toolResult.userVisibleNote}`.trim();
-      }
-    }
-
-    if (!replyText) {
-      replyText =
-        preferLanguage(params.text) === "ru"
-          ? "Спасибо! Чем ещё помочь?"
-          : "Rahmat! Yana qanday yordam bera olaman?";
-    }
 
     await withClinic(this.prisma, params.clinicId, async (tx) => {
       await tx.aiRun.create({
@@ -778,33 +856,33 @@ export class ConversationsService {
       await tx.conversation.update({
         where: { id: saved.conversation.id },
         data: {
-          ...(handoffReason
+          ...(outcome.handoffReason
             ? {
                 status: "handed_off" as const,
-                handoffReason,
+                handoffReason: outcome.handoffReason,
                 handoffAt: new Date(),
               }
             : {}),
-          ...(linkedPatientId ? { patientId: linkedPatientId } : {}),
+          ...(outcome.linkedPatientId ? { patientId: outcome.linkedPatientId } : {}),
         },
       });
     });
 
-    if (booked) {
+    if (outcome.booked) {
       await this.notifications.enqueueDoctorAlert({
         clinicId: params.clinicId,
         eventType: "NEW_AI_BOOKING",
         patientLabel,
-        whenLabel: booked.whenLabel,
-        detail: booked.detail,
+        whenLabel: outcome.booked.whenLabel,
+        detail: outcome.booked.detail,
       });
     }
-    if (handoffReason) {
+    if (outcome.handoffReason) {
       await this.notifications.enqueueDoctorAlert({
         clinicId: params.clinicId,
         eventType: "HANDOFF_REQUESTED",
         patientLabel,
-        detail: handoffReason,
+        detail: outcome.handoffReason,
       });
     }
 
@@ -855,17 +933,18 @@ export class ConversationsService {
     conversationId: string,
     call: AiToolCall,
   ): Promise<{
-    userVisibleNote?: string;
+    response: Record<string, unknown>;
     handoff?: boolean;
     handoffReason?: string;
     patientId?: string;
     booking?: { whenLabel: string; detail: string };
   }> {
     if (call.name === "handoff_to_doctor") {
+      const reason = String(call.arguments["reason"] ?? "AI handoff");
       return {
         handoff: true,
-        handoffReason: String(call.arguments["reason"] ?? "AI handoff"),
-        userVisibleNote: "Suhbat shifokorga uzatildi.",
+        handoffReason: reason,
+        response: { handedOff: true, reason },
       };
     }
 
@@ -876,32 +955,65 @@ export class ConversationsService {
           orderBy: { sortOrder: "asc" },
         }),
       );
-      const lines = services.map(
-        (s) => `• ${s.name} — ${s.durationMinutes} daqiqa — ${s.priceUzs.toLocaleString("uz-UZ")} so'm`,
-      );
-      return { userVisibleNote: lines.length ? lines.join("\n") : "Faol xizmat yo'q." };
+      return {
+        response: {
+          services: services.map((service) => ({
+            id: service.id,
+            name: service.name,
+            durationMinutes: service.durationMinutes,
+            priceUzs: service.priceUzs,
+          })),
+        },
+      };
     }
 
     if (call.name === "check_available_slots") {
       const date = String(call.arguments["date"] ?? "");
       const serviceId = String(call.arguments["serviceId"] ?? "");
-      if (!date || !serviceId) return { userVisibleNote: "Sana yoki xizmat yetarli emas." };
-      const slots = await this.appointments.slots(clinicId, { date, serviceId });
-      const shown = slots.slots.slice(0, 5).map((s) => s.startAt);
-      return {
-        userVisibleNote: shown.length
-          ? `Bo'sh vaqtlar: ${shown.join(", ")}`
-          : "Bu kunda bo'sh slot yo'q.",
-      };
+      if (!date || !serviceId) {
+        return { response: { ok: false, error: "date and serviceId are required" } };
+      }
+      try {
+        const slots = await this.appointments.slots(clinicId, { date, serviceId });
+        return {
+          response: {
+            ok: true,
+            date: slots.date,
+            serviceId: slots.serviceId,
+            durationMinutes: slots.durationMinutes,
+            slots: slots.slots.slice(0, 8).map((slot) => ({
+              startAt: slot.startAt,
+              endAt: slot.endAt,
+              localTime: tashkentHm(slot.startAt),
+            })),
+          },
+        };
+      } catch {
+        return { response: { ok: false, error: "service or date was not found" } };
+      }
     }
 
     if (call.name === "book_appointment") {
       const patientName = String(call.arguments["patientName"] ?? "").trim();
-      const phone = normalizeUzPhone(String(call.arguments["phone"] ?? ""));
+      const phoneRaw = String(call.arguments["phone"] ?? "").trim();
+      const phone = normalizeUzPhone(phoneRaw);
       const serviceId = String(call.arguments["serviceId"] ?? "");
       const startsAt = String(call.arguments["startsAt"] ?? "");
-      if (!patientName || !phone || !serviceId || !startsAt) {
-        return { userVisibleNote: "Bron uchun ism, telefon, xizmat va vaqt kerak." };
+      if (
+        !patientName ||
+        patientName.startsWith("[") ||
+        !phoneRaw ||
+        phoneRaw.startsWith("[") ||
+        !phone ||
+        !serviceId ||
+        !startsAt
+      ) {
+        return {
+          response: {
+            ok: false,
+            error: "patientName, phone, serviceId and startsAt are required",
+          },
+        };
       }
 
       const patient = await withClinic(this.prisma, clinicId, async (tx) => {
@@ -937,7 +1049,13 @@ export class ConversationsService {
         );
         return {
           patientId: patient.id,
-          userVisibleNote: `Qabul yozildi: ${appt.startAt}`,
+          response: {
+            ok: true,
+            appointmentId: appt.id,
+            startAt: appt.startAt,
+            localTime: tashkentHm(appt.startAt),
+            serviceName: appt.serviceName ?? null,
+          },
           booking: {
             whenLabel: appt.startAt,
             detail: appt.serviceName ?? "Qabul",
@@ -945,7 +1063,7 @@ export class ConversationsService {
         };
       } catch (error) {
         if (error instanceof ConflictException) {
-          return { userVisibleNote: "Bu vaqt band (SLOT_CONFLICT). Boshqa slot tanlang." };
+          return { response: { ok: false, error: "SLOT_CONFLICT" } };
         }
         throw error;
       }
@@ -954,14 +1072,18 @@ export class ConversationsService {
     if (call.name === "cancel_appointment") {
       const appointmentId = String(call.arguments["appointmentId"] ?? "");
       const reason = String(call.arguments["reason"] ?? "AI bekor qildi");
-      if (!appointmentId) return { userVisibleNote: "appointmentId kerak." };
-      await this.appointments.updateStatus(clinicId, "ai", appointmentId, {
-        status: "bekor",
-        cancelledReason: reason,
-      });
-      return { userVisibleNote: "Qabul bekor qilindi." };
+      if (!appointmentId) return { response: { ok: false, error: "appointmentId is required" } };
+      try {
+        await this.appointments.updateStatus(clinicId, "ai", appointmentId, {
+          status: "bekor",
+          cancelledReason: reason,
+        });
+        return { response: { ok: true, appointmentId } };
+      } catch {
+        return { response: { ok: false, error: "appointment was not cancelled" } };
+      }
     }
 
-    return {};
+    return { response: { ok: false, error: "unknown tool" } };
   }
 }
