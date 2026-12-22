@@ -110,8 +110,9 @@ export class InstagramChannelService {
     error?: string;
   }): Promise<string> {
     if (query.error) {
+      const canceled = query.error === "access_denied" || query.error === "user_denied";
       return instagramSettingsRedirect({
-        error: sanitizeInstagramOAuthError(query.error === "access_denied" ? "access_denied" : "oauth_failed"),
+        error: sanitizeInstagramOAuthError(canceled ? "access_denied" : "oauth_failed"),
       });
     }
     const verified = verifyInstagramOAuthState(query.state);
@@ -186,7 +187,11 @@ export class InstagramChannelService {
         });
       });
       return instagramSettingsRedirect({ connected: "1" });
-    } catch {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "instagram_profile_failed") {
+        return instagramSettingsRedirect({ error: "profile_failed" });
+      }
       return instagramSettingsRedirect({ error: "token_exchange_failed" });
     }
   }

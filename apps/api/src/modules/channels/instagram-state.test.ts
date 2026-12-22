@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   readMetaAppConfig,
+  sanitizeInstagramOAuthError,
   signInstagramOAuthState,
   verifyInstagramOAuthState,
 } from "./instagram-state.js";
@@ -38,4 +39,11 @@ it("treats META_LOGIN_CONFIG_ID as optional Unified Login config", () => {
     unifiedLogin: true,
     loginConfigId: "login-config-test",
   });
+});
+
+it("keeps known Instagram OAuth error codes and hides unknown ones", () => {
+  expect(sanitizeInstagramOAuthError("access_denied")).toBe("access_denied");
+  expect(sanitizeInstagramOAuthError("profile_failed")).toBe("profile_failed");
+  expect(sanitizeInstagramOAuthError("token_exchange_failed")).toBe("token_exchange_failed");
+  expect(sanitizeInstagramOAuthError("secret-token-value")).toBe("oauth_failed");
 });

@@ -11,19 +11,11 @@ import { useToast } from "../../../../components/use-toast";
 import { useAuth } from "../../../../lib/auth-context";
 import {
   formatTashkentDateTime,
+  instagramConnectSuccessMessage,
+  instagramOAuthErrorMessage,
   instagramStatusLabel,
   instagramStatusTone,
 } from "../../../../lib/instagram-status";
-
-function oauthErrorMessage(code: string | null): string | null {
-  if (!code) return null;
-  if (code === "access_denied") return "Instagram ruxsatini bermadingiz.";
-  if (code === "invalid_state") return "Ulanish so'rovi eskirgan yoki noto'g'ri. Qayta urinib ko'ring.";
-  if (code === "not_configured") return "Meta ilovasi hali sozlanmagan.";
-  if (code === "account_in_use") return "Bu Instagram hisobi boshqa kabinetga ulangan.";
-  if (code === "encryption_unconfigured") return "Server shifrlash kaliti sozlanmagan.";
-  return "Instagram ulanmadi. Qayta urinib ko'ring.";
-}
 
 export default function InstagramSettingsPage() {
   const { api, loading: authLoading, accessToken } = useAuth();
@@ -32,13 +24,19 @@ export default function InstagramSettingsPage() {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const [bannerTone, setBannerTone] = useState<"success" | "danger">("danger");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("connected") === "1") {
-      setBanner("Instagram hisobi ulandi.");
+      setBannerTone("success");
+      setBanner(instagramConnectSuccessMessage());
     } else {
-      setBanner(oauthErrorMessage(params.get("error")));
+      const message = instagramOAuthErrorMessage(params.get("error"));
+      if (message) {
+        setBannerTone("danger");
+        setBanner(message);
+      }
     }
   }, []);
 
@@ -131,7 +129,7 @@ export default function InstagramSettingsPage() {
         <SettingsBack />
         {toast}
         {banner ? (
-          <Alert tone={banner.includes("ulandi") ? "success" : "danger"} title="Instagram">
+          <Alert tone={bannerTone} title="Instagram">
             {banner}
           </Alert>
         ) : null}
@@ -148,8 +146,7 @@ export default function InstagramSettingsPage() {
                 <Badge tone={instagramStatusTone(connection)}>{instagramStatusLabel(connection)}</Badge>
               </div>
               <p className="shifo-muted shifo-tg-lead">
-                Bemorlar Instagram Direct orqali yozganda, AI shu professional hisobingizdan javob
-                beradi.
+                Bemor Instagram Directga yozsa, AI shu professional hisobingizdan javob beradi.
               </p>
               <dl className="shifo-tg-meta">
                 <div>
@@ -174,9 +171,8 @@ export default function InstagramSettingsPage() {
             </Card>
 
             {!connection.configured ? (
-              <Alert tone="info" title="Meta sozlanmagan">
-                Serverda META_APP_ID va META_APP_SECRET hali yo&apos;q. Instagram orqali ulash
-                o&apos;chirilgan. Administrator Meta ilova kalitlarini qo&apos;shgach, tugma ochiladi.
+              <Alert tone="info" title="Instagram hali yoqilmagan">
+                Ulanish tugmasi administrator sozlamalarni qo&apos;shgach ochiladi.
               </Alert>
             ) : null}
 
@@ -185,7 +181,9 @@ export default function InstagramSettingsPage() {
                 <h2>Instagram orqali ulash</h2>
               </div>
               <p className="shifo-muted">
-                Professional Instagram hisobingizga kiring va xabar yuborishga ruxsat bering.
+                Tugmani bosing — Instagram professional hisobingiz bilan to&apos;g&apos;ridan-to&apos;g&apos;ri
+                kirasiz. Facebook sahifasi kerak emas. Oynada Instagram orqali kiring va xabarlarga
+                ruxsat bering.
               </p>
               <div className="shifo-tg-actions">
                 <Button
@@ -197,9 +195,7 @@ export default function InstagramSettingsPage() {
                 </Button>
               </div>
               {!connection.configured ? (
-                <p className="shifo-muted">
-                  Meta ilovasi sozlanmaguncha ulanish oynasi ochilmaydi.
-                </p>
+                <p className="shifo-muted">Sozlamalar tayyor bo&apos;lguncha ulanish oynasi ochilmaydi.</p>
               ) : null}
             </Card>
 
@@ -230,9 +226,7 @@ export default function InstagramSettingsPage() {
               <div className="shifo-card-head">
                 <h2>Meta sozlamalari</h2>
               </div>
-              <p className="shifo-muted">
-                Meta Developer ilovasida shu manzillarni tekshiring.
-              </p>
+              <p className="shifo-muted">Administrator uchun Meta ilova manzillari.</p>
               <div className="shifo-tg-code">
                 <code>{connection.webhookUrl ?? "/webhooks/instagram"}</code>
                 <Button

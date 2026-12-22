@@ -17,6 +17,36 @@ export function instagramStatusTone(
   return "neutral";
 }
 
+export function instagramConnectSuccessMessage(): string {
+  return "Instagram hisobi ulandi. Endi bemorlar Direct orqali yozishi mumkin.";
+}
+
+export function instagramOAuthErrorMessage(code: string | null): string | null {
+  if (!code) return null;
+  if (code === "access_denied") {
+    return "Ulanish bekor qilindi. Qayta ulash uchun tugmani bosing.";
+  }
+  if (code === "invalid_state") {
+    return "Ulanish so'rovi eskirgan. Qayta urinib ko'ring.";
+  }
+  if (code === "not_configured") {
+    return "Instagram ulanishi hali yoqilmagan. Administrator sozlagach, qayta urinib ko'ring.";
+  }
+  if (code === "account_in_use") {
+    return "Bu Instagram hisobi boshqa kabinetga ulangan.";
+  }
+  if (code === "encryption_unconfigured") {
+    return "Server sozlamasi to'liq emas. Administratorga murojaat qiling.";
+  }
+  if (code === "profile_failed") {
+    return "Professional Instagram hisobi topilmadi. Business yoki Creator hisobi bilan kiring.";
+  }
+  if (code === "token_exchange_failed") {
+    return "Instagram tokenini olishda xato bo'ldi. Qayta urinib ko'ring.";
+  }
+  return "Instagram ulanmadi. Qayta urinib ko'ring.";
+}
+
 export function formatTashkentDateTime(value: string | null): string {
   if (!value) return "—";
   const date = new Date(value);
