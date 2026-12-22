@@ -10,7 +10,7 @@ import {
 } from "./types.js";
 
 type TgUser = { id: number; first_name?: string; last_name?: string; username?: string };
-type TgChat = { id: number };
+type TgChat = { id: number; first_name?: string; last_name?: string; username?: string; title?: string };
 type TgMessage = {
   message_id: number;
   date?: number;
@@ -19,12 +19,14 @@ type TgMessage = {
   from?: TgUser;
   chat: TgChat;
   business_connection_id?: string;
+  sender_business_bot?: TgUser;
 };
 
-function displayName(user?: TgUser): string | null {
+function displayName(user?: TgUser | TgChat): string | null {
   if (!user) return null;
   const parts = [user.first_name, user.last_name].filter(Boolean);
   if (parts.length) return parts.join(" ");
+  if ("title" in user && user.title) return user.title;
   return user.username ?? null;
 }
 
@@ -50,11 +52,16 @@ function asInbound(message: TgMessage, accountId: string): InboundMessage {
     channel: "telegram",
     externalAccountId: accountId,
     externalUserId: String(message.from?.id ?? message.chat.id),
+    externalChatId: String(message.chat.id),
     externalMessageId: String(message.message_id),
     text: message.text ?? message.caption ?? null,
     sentAt: new Date((message.date ?? Math.floor(Date.now() / 1000)) * 1000).toISOString(),
     businessConnectionId: message.business_connection_id ?? null,
     externalUserName: displayName(message.from),
+    chatDisplayName: displayName(message.chat),
+    senderBusinessBotId: message.sender_business_bot?.id
+      ? String(message.sender_business_bot.id)
+      : null,
   });
 }
 

@@ -29,6 +29,7 @@ describe("PII masking", () => {
     expect(masked).not.toContain("example.com");
     expect(masked).not.toContain("+998");
     expect(masked).not.toContain("Dilnoza");
+    expect(maskPii("Manzil: Chilonzor 12-uy").masked).toContain("[ADDRESS_");
     expect(unmaskPii(masked, tokens)).toContain("+998901112233");
     expect(new PatternPiiMasker().mask("patient@example.com").masked).toContain("[EMAIL_1]");
   });

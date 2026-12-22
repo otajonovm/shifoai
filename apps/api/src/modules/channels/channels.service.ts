@@ -280,6 +280,32 @@ export class ChannelsService {
     return this.index.clinicIdForBusinessConnection(businessConnectionId);
   }
 
+  async resolveBusinessOwnerTelegramId(
+    clinicId: string,
+    businessConnectionId: string | null,
+  ): Promise<string | null> {
+    return withClinic(this.prisma, clinicId, async (tx) => {
+      const rows = await tx.channelConnection.findMany({
+        where: {
+          clinicId,
+          channel: "telegram_business",
+          ...(businessConnectionId ? { businessConnectionId } : {}),
+        },
+        orderBy: { updatedAt: "desc" },
+      });
+      for (const row of rows) {
+        const telegramUserId = readTelegramMeta(row.metadata).telegramUserId;
+        if (telegramUserId) return telegramUserId;
+      }
+      const owner = await tx.user.findFirst({
+        where: { clinicId, telegramUserId: { not: null } },
+        select: { telegramUserId: true },
+        orderBy: { createdAt: "asc" },
+      });
+      return owner?.telegramUserId ?? null;
+    });
+  }
+
   async applyTelegramWebhook(event: TelegramWebhookEvent, clinicSlug?: string): Promise<void> {
     if (event.kind === "start_connect") {
       await this.applyStartConnect(event);

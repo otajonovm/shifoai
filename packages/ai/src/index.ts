@@ -30,6 +30,35 @@ export {
   type PiiMaskResult,
 } from "./mask.js";
 export {
+  analyzeDoctorStyle,
+  formatStyleProfileForPrompt,
+  heuristicAnalyzeStyle,
+  maskStyleSamples,
+  parseStyleProfile,
+  parseStyleProfileJson,
+  sanitizeStyleExample,
+  STYLE_ANALYSIS_MARKER,
+  STYLE_ANALYSIS_SYSTEM_PROMPT,
+  STYLE_EXAMPLE_COUNT,
+  STYLE_LIVE_REFRESH_MIN_NEW,
+  STYLE_SAMPLE_MIN,
+  TELEGRAM_EXPORT_MAX_BYTES,
+  TELEGRAM_EXPORT_SAMPLE_MAX,
+  TELEGRAM_EXPORT_SAMPLE_MIN,
+  type StyleAnalysisResult,
+  type StyleEmojiUsage,
+  type StyleFormality,
+  type StyleLanguageMix,
+  type StyleLength,
+  type StyleProfile,
+} from "./style-profile.js";
+export {
+  parseTelegramExportJson,
+  splitPastedStyleSamples,
+  type TelegramExportParseOptions,
+  type TelegramExportParseResult,
+} from "./telegram-export.js";
+export {
   buildMaskedHistoryContents,
   type HistoryMessage,
   type MaskedHistory,
@@ -49,6 +78,7 @@ export {
   formatClinicClock,
   handoffAdminReply,
   type ClinicAdminContext,
+  type ClinicAdminStyleContext,
   type ClinicClock,
   type ClinicServiceContext,
   type ClinicWorkingHoursContext,

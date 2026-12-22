@@ -9,6 +9,8 @@ const PHONE_E164 = /\+[1-9]\d{7,14}\b/g;
 const UZ_PHONE_LOCAL = /(?<!\d)(?:90|91|93|94|95|97|98|99|33|88)\d{7}(?!\d)/g;
 const PASSPORT_UZ = /\b[A-Z]{2}\d{7}\b/gi;
 const CARD = /\b(?:\d[ -]*?){13,19}\b/g;
+const ADDRESS =
+  /(?:(?:ko['’`]?cha(?:si)?|mahalla(?:si)?|mavze(?:si)?|dah[ae]si?|uy|xonadon)\s+[^\n,]{2,48}|\b\d{1,3}\s*[- ]?\s*(?:uy|xonadon|kvartira)\b|(?:улица|ул\.|проспект|пр-т|дом|кв\.)\s*[^\n,]{1,48})/gi;
 
 function nextToken(kind: string, counters: Record<string, number>): string {
   counters[kind] = (counters[kind] ?? 0) + 1;
@@ -37,6 +39,7 @@ export function maskPii(text: string, knownNames: readonly string[] = []): PiiMa
   replaceAll(UZ_PHONE_LOCAL, "PHONE");
   replaceAll(PASSPORT_UZ, "PASSPORT");
   replaceAll(CARD, "CARD");
+  replaceAll(ADDRESS, "ADDRESS");
 
   for (const name of knownNames) {
     const trimmed = name.trim();

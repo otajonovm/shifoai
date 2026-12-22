@@ -13,12 +13,17 @@ export interface ChannelCapabilities {
 export const inboundMessageSchema = z.strictObject({
   channel: channelKindSchema,
   externalAccountId: z.string().min(1),
+  /** Sender Telegram user id (`message.from.id`). */
   externalUserId: z.string().min(1),
+  /** Patient chat id (`message.chat.id`). Conversations are keyed by this. */
+  externalChatId: z.string().min(1).optional(),
   externalMessageId: z.string().min(1),
   text: z.string().nullable(),
   sentAt: z.string().min(1),
   businessConnectionId: z.string().nullable().optional(),
   externalUserName: z.string().nullable().optional(),
+  chatDisplayName: z.string().nullable().optional(),
+  senderBusinessBotId: z.string().nullable().optional(),
 });
 export type InboundMessage = z.infer<typeof inboundMessageSchema>;
 

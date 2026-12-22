@@ -63,7 +63,27 @@ it("parses Telegram Business webhook and verifies secret", () => {
   if (event.kind === "business_message") {
     expect(event.inbound.externalMessageId).toBe("42");
     expect(event.inbound.businessConnectionId).toBe("bc_1");
+    expect(event.inbound.externalChatId).toBe("77");
+    expect(event.inbound.externalUserId).toBe("77");
     expect(event.inbound.text).toContain("plomba");
+  }
+
+  const ownerReply = adapter.parseWebhook({
+    business_message: {
+      message_id: 43,
+      date: 1_700_000_100,
+      text: "Ertaga 10:00 ga yozib qo'ydim",
+      from: { id: 900, first_name: "Aziz" },
+      chat: { id: 77, first_name: "Dilnoza" },
+      business_connection_id: "bc_1",
+    },
+  });
+  expect(ownerReply.kind).toBe("business_message");
+  if (ownerReply.kind === "business_message") {
+    expect(ownerReply.inbound.externalChatId).toBe("77");
+    expect(ownerReply.inbound.externalUserId).toBe("900");
+    expect(ownerReply.inbound.chatDisplayName).toBe("Dilnoza");
+    expect(ownerReply.inbound.externalUserName).toBe("Aziz");
   }
 
   const link = adapter.parseWebhook({

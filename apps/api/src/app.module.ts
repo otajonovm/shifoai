@@ -3,6 +3,7 @@ import { AuthModule } from "./auth/auth.module.js";
 import { PrismaModule } from "./common/prisma.module.js";
 import { HealthController } from "./health/health.controller.js";
 import { AiModule } from "./modules/ai/ai.module.js";
+import { AiStyleModule } from "./modules/ai-style/ai-style.module.js";
 import { AppointmentsModule } from "./modules/appointments/appointments.module.js";
 import { ChannelsModule } from "./modules/channels/channels.module.js";
 import { ClinicModule } from "./modules/clinic/clinic.module.js";
@@ -23,6 +24,7 @@ import { WebhooksController } from "./webhooks/webhooks.controller.js";
     DraftsModule,
     ChannelsModule,
     AiModule,
+    AiStyleModule,
     NotificationsModule,
   ],
   controllers: [HealthController, WebhooksController],

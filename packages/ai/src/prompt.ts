@@ -1,3 +1,5 @@
+import { formatStyleProfileForPrompt, type StyleProfile } from "./style-profile.js";
+
 export const DENTAL_ADMIN_SYSTEM_PROMPT = `Siz ShifoAI — yakka stomatolog kabinetining iliq, aniq va ishonchli administratorisiz.
 
 Uslub:
@@ -63,6 +65,12 @@ export interface ClinicWorkingHoursContext {
   breaks: Array<{ start: string; end: string }>;
 }
 
+export interface ClinicAdminStyleContext {
+  enabled: boolean;
+  customNotes?: string | null;
+  profile: StyleProfile;
+}
+
 export interface ClinicAdminContext {
   clinicName: string;
   doctorName: string;
@@ -72,6 +80,7 @@ export interface ClinicAdminContext {
   within24h: boolean;
   services: readonly ClinicServiceContext[];
   workingHours: readonly ClinicWorkingHoursContext[];
+  style?: ClinicAdminStyleContext | null;
 }
 
 export interface ClinicClock {
@@ -198,6 +207,9 @@ export function buildDentalAdminSystemPrompt(context: ClinicAdminContext): strin
     "",
     "Ish vaqti:",
     formatWorkingHours(context.workingHours),
+    ...(context.style?.enabled && context.style.profile
+      ? ["", formatStyleProfileForPrompt(context.style.profile, context.style.customNotes)]
+      : []),
   ].join("\n");
 }
 
