@@ -74,6 +74,8 @@ export const instagramConnectionSchema = z.strictObject({
   lastWebhookAt: z.string().nullable(),
   status: instagramConnectionStatusSchema,
   displayName: z.string().nullable(),
+  webhookSubscribed: z.boolean(),
+  webhookSubscriptionError: z.string().nullable().optional(),
 });
 export type InstagramConnection = z.infer<typeof instagramConnectionSchema>;
 
@@ -87,12 +89,30 @@ export const instagramToggleSchema = z.strictObject({
 });
 export type InstagramToggle = z.infer<typeof instagramToggleSchema>;
 
+export const instagramSubscribedAppSchema = z.strictObject({
+  id: z.string().optional(),
+  name: z.string().optional(),
+  subscribed_fields: z.array(z.string()).optional(),
+});
+export type InstagramSubscribedApp = z.infer<typeof instagramSubscribedAppSchema>;
+
+export const instagramConnectionTestProfileSchema = z.strictObject({
+  igAccountId: z.string().min(1),
+  username: z.string().nullable(),
+  displayName: z.string().nullable(),
+});
+export type InstagramConnectionTestProfile = z.infer<typeof instagramConnectionTestProfileSchema>;
+
 export const instagramConnectionTestSchema = z.strictObject({
   ok: z.boolean(),
   username: z.string().nullable(),
   igAccountId: z.string().nullable(),
   status: instagramConnectionStatusSchema,
   message: z.string().min(1),
+  profile: instagramConnectionTestProfileSchema.nullable(),
+  webhookSubscribed: z.boolean(),
+  subscribedApps: z.array(instagramSubscribedAppSchema),
+  subscriptionError: z.string().nullable(),
 });
 export type InstagramConnectionTest = z.infer<typeof instagramConnectionTestSchema>;
 

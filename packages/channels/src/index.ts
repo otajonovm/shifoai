@@ -9,6 +9,7 @@ export {
   exchangeInstagramUnifiedAuthCode,
   facebookGraphBase,
   fetchInstagramProfile,
+  getInstagramSubscribedApps,
   instagramGraphBase,
   instagramGraphVersion,
   instagramLoginConfigId,
@@ -19,15 +20,21 @@ export {
   sendInstagramTextMessage,
   subscribeInstagramUnifiedWebhooks,
   subscribeInstagramWebhooks,
+  summarizeInstagramWebhook,
   timingSafeEqualString,
   usesInstagramUnifiedLogin,
   verifyInstagramWebhookChallenge,
   verifyInstagramWebhookSignature,
 } from "./instagram.js";
 export type {
+  InstagramGraphFailure,
   InstagramMessagingEvent,
   InstagramProfile,
+  InstagramSubscribedApp,
+  InstagramSubscribedAppsResult,
   InstagramTokenExchange,
+  InstagramWebhookSubscribeResult,
+  InstagramWebhookSummary,
 } from "./instagram.js";
 export { readBusinessConnectionFlags } from "./business-connection.js";
 export type { BusinessConnectionFlags } from "./business-connection.js";

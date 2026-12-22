@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Camera } from "lucide-react";
 import { ApiError } from "@shifoai/api-client";
-import type { InstagramConnection } from "@shifoai/schemas";
+import type { InstagramConnection, InstagramConnectionTest } from "@shifoai/schemas";
 import { Alert, Badge, Button, Card, Modal, Switch } from "@shifoai/ui";
 import { AppShell } from "../../../../components/app-shell";
 import { SettingsBack } from "../../../../components/settings-back";
@@ -15,6 +15,9 @@ import {
   instagramOAuthErrorMessage,
   instagramStatusLabel,
   instagramStatusTone,
+  instagramWebhookLabel,
+  instagramWebhookTestMessage,
+  instagramWebhookTone,
 } from "../../../../lib/instagram-status";
 
 export default function InstagramSettingsPage() {
@@ -24,7 +27,8 @@ export default function InstagramSettingsPage() {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
-  const [bannerTone, setBannerTone] = useState<"success" | "danger">("danger");
+  const [bannerTone, setBannerTone] = useState<"success" | "danger" | "warning">("danger");
+  const [testResult, setTestResult] = useState<InstagramConnectionTest | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -99,7 +103,18 @@ export default function InstagramSettingsPage() {
     setBusy(true);
     try {
       const result = await api.testInstagramConnection();
+      setTestResult(result);
       await refresh();
+      if (result.subscriptionError) {
+        setBannerTone("warning");
+        setBanner(result.subscriptionError);
+      } else if (result.ok && result.webhookSubscribed) {
+        setBannerTone("success");
+        setBanner(`${result.message} ${instagramWebhookTestMessage(true)}`);
+      } else if (result.ok) {
+        setBannerTone("warning");
+        setBanner(`${result.message} ${instagramWebhookTestMessage(false)}`);
+      }
       if (result.ok) show("success", result.message);
       else show("danger", result.message);
     } catch (err) {
@@ -167,7 +182,38 @@ export default function InstagramSettingsPage() {
                   <dt>Oxirgi webhook</dt>
                   <dd>{formatTashkentDateTime(connection.lastWebhookAt)}</dd>
                 </div>
+                <div>
+                  <dt>Webhook obunasi</dt>
+                  <dd>
+                    <Badge
+                      tone={instagramWebhookTone(
+                        testResult?.webhookSubscribed ?? connection.webhookSubscribed,
+                      )}
+                    >
+                      {instagramWebhookLabel(
+                        testResult?.webhookSubscribed ?? connection.webhookSubscribed,
+                      )}
+                    </Badge>
+                  </dd>
+                </div>
               </dl>
+              {testResult ? (
+                <p className="shifo-muted">
+                  Tekshiruv natijasi: {instagramWebhookTestMessage(testResult.webhookSubscribed)}
+                </p>
+              ) : null}
+              {connection.connected || connection.status === "error" ? (
+                <div className="shifo-tg-actions" style={{ marginTop: 12 }}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => void testConnection()}
+                  >
+                    Ulanishni tekshirish
+                  </Button>
+                </div>
+              ) : null}
             </Card>
 
             {!connection.configured ? (
@@ -209,16 +255,6 @@ export default function InstagramSettingsPage() {
                   onChange={(next) => void toggle(next)}
                   label="Instagram Direct uchun AI avtomatik javob"
                 />
-                <div className="shifo-tg-actions">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => void testConnection()}
-                  >
-                    Ulanishni tekshirish
-                  </Button>
-                </div>
               </Card>
             ) : null}
 

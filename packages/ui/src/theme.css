@@ -418,6 +418,12 @@ textarea {
   color: var(--accent-fg);
 }
 
+.shifo-alert-warning {
+  background: var(--status-kutilmoqda-bg);
+  border-color: color-mix(in srgb, var(--shifo-warning) 28%, white);
+  color: var(--shifo-warning);
+}
+
 .shifo-alert-danger {
   background: #fef2f2;
   border-color: #fecaca;
