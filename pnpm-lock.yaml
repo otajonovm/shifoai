@@ -175,6 +175,9 @@ importers:
       '@shifoai/channels':
         specifier: workspace:*
         version: link:../../packages/channels
+      '@shifoai/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@shifoai/db':
         specifier: workspace:*
         version: link:../../packages/db

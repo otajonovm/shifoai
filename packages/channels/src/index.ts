@@ -1,3 +1,25 @@
+export {
+  DEFAULT_INSTAGRAM_GRAPH_VERSION,
+  INSTAGRAM_OAUTH_SCOPES,
+  INSTAGRAM_WEBHOOK_PATH,
+  buildInstagramAuthorizeUrl,
+  exchangeInstagramAuthCode,
+  exchangeInstagramLongLivedToken,
+  fetchInstagramProfile,
+  instagramGraphBase,
+  instagramGraphVersion,
+  parseInstagramWebhook,
+  sendInstagramTextMessage,
+  subscribeInstagramWebhooks,
+  timingSafeEqualString,
+  verifyInstagramWebhookChallenge,
+  verifyInstagramWebhookSignature,
+} from "./instagram.js";
+export type {
+  InstagramMessagingEvent,
+  InstagramProfile,
+  InstagramTokenExchange,
+} from "./instagram.js";
 export { readBusinessConnectionFlags } from "./business-connection.js";
 export type { BusinessConnectionFlags } from "./business-connection.js";
 export {

@@ -59,6 +59,43 @@ export const telegramConnectTokenResponseSchema = z.strictObject({
 });
 export type TelegramConnectTokenResponse = z.infer<typeof telegramConnectTokenResponseSchema>;
 
+export const instagramConnectionStatusSchema = z.enum(["connected", "disconnected", "error"]);
+export type InstagramConnectionStatus = z.infer<typeof instagramConnectionStatusSchema>;
+
+export const instagramConnectionSchema = z.strictObject({
+  configured: z.boolean(),
+  webhookUrl: z.string().nullable(),
+  redirectUri: z.string().min(1),
+  connected: z.boolean(),
+  isEnabled: z.boolean(),
+  username: z.string().nullable(),
+  igAccountId: z.string().nullable(),
+  tokenExpiresAt: z.string().nullable(),
+  lastWebhookAt: z.string().nullable(),
+  status: instagramConnectionStatusSchema,
+  displayName: z.string().nullable(),
+});
+export type InstagramConnection = z.infer<typeof instagramConnectionSchema>;
+
+export const instagramConnectUrlSchema = z.strictObject({
+  url: z.string().url(),
+});
+export type InstagramConnectUrl = z.infer<typeof instagramConnectUrlSchema>;
+
+export const instagramToggleSchema = z.strictObject({
+  isEnabled: z.boolean(),
+});
+export type InstagramToggle = z.infer<typeof instagramToggleSchema>;
+
+export const instagramConnectionTestSchema = z.strictObject({
+  ok: z.boolean(),
+  username: z.string().nullable(),
+  igAccountId: z.string().nullable(),
+  status: instagramConnectionStatusSchema,
+  message: z.string().min(1),
+});
+export type InstagramConnectionTest = z.infer<typeof instagramConnectionTestSchema>;
+
 export const telegramConnectionTestSchema = z.strictObject({
   ok: z.boolean(),
   mode: z.enum(["live", "demo"]),

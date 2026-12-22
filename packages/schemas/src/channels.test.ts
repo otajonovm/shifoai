@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  instagramConnectionSchema,
   telegramConnectionSchema,
   telegramLinkRequestSchema,
 } from "./channels.js";
@@ -34,4 +35,22 @@ it("accepts a pasted business connection id", () => {
   expect(
     telegramLinkRequestSchema.parse({ businessConnectionId: "AAcs_bc.1" }).businessConnectionId,
   ).toBe("AAcs_bc.1");
+});
+
+it("accepts an Instagram connection snapshot without tokens", () => {
+  const parsed = instagramConnectionSchema.parse({
+    configured: false,
+    webhookUrl: "https://api.example/webhooks/instagram",
+    redirectUri: "https://api.example/api/v1/channels/instagram/callback",
+    connected: false,
+    isEnabled: false,
+    username: null,
+    igAccountId: null,
+    tokenExpiresAt: null,
+    lastWebhookAt: null,
+    status: "disconnected",
+    displayName: null,
+  });
+  expect(parsed.configured).toBe(false);
+  expect(parsed).not.toHaveProperty("accessToken");
 });
