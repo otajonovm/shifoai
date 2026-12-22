@@ -71,7 +71,7 @@ Copy `.env.example` → `.env`. Local defaults point at Docker Postgres/Redis. L
 | `DATA_ENCRYPTION_KEY` / `BLIND_INDEX_KEY` | Field crypto (32-byte base64) |
 | `WEB_ORIGIN` / `NEXT_PUBLIC_API_URL` / `API_INTERNAL_URL` | CORS + web→API proxy |
 | `GEMINI_API_KEY` | Google Gemini; without it the API uses a deterministic mock |
-| `GEMINI_MODEL` | Default `gemini-2.5-flash` |
+| `GEMINI_MODEL` | Default `gemini-3.5-flash-lite` |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BUSINESS_BOT_TOKEN` | Patient / Business bot |
 | `DOCTOR_BOT_TOKEN` / `TELEGRAM_DOCTOR_BOT_TOKEN` | Doctor notification bot |
 | `TELEGRAM_WEBHOOK_SECRET` | Webhook verification |

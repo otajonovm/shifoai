@@ -1,6 +1,9 @@
 import { DENTAL_ADMIN_SYSTEM_PROMPT, buildUserTurn } from "./prompt.js";
 import { geminiToolDeclarations, parseToolCallsFromModelText, type AiToolCall } from "./tools.js";
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_ERROR_SUMMARY_MAX = 180;
+
 export interface LlmMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -107,13 +110,52 @@ export class MockAiProvider implements AiProvider {
   }
 }
 
+type GeminiContentPart = {
+  text?: string;
+  thought?: boolean;
+  functionCall?: { name: string; args?: Record<string, unknown> };
+};
+
+function sanitizeGeminiErrorText(value: string, apiKey: string): string {
+  let text = value.replace(/\s+/g, " ").trim();
+  if (apiKey) {
+    text = text.split(apiKey).join("[redacted]");
+  }
+  text = text.replace(/([?&]key=)[^&\s]+/gi, "$1[redacted]");
+  text = text.replace(/https?:\/\/[^\s]+/gi, "[redacted-url]");
+  if (text.length > GEMINI_ERROR_SUMMARY_MAX) {
+    text = `${text.slice(0, GEMINI_ERROR_SUMMARY_MAX - 1)}…`;
+  }
+  return text;
+}
+
+async function readGeminiErrorSummary(response: Response, apiKey: string): Promise<string> {
+  try {
+    const raw = await response.text();
+    if (!raw.trim()) return "";
+    try {
+      const parsed = JSON.parse(raw) as {
+        error?: { message?: unknown; status?: unknown };
+      };
+      const status = typeof parsed.error?.status === "string" ? parsed.error.status : "";
+      const message = typeof parsed.error?.message === "string" ? parsed.error.message : "";
+      const summary = [status, message].filter(Boolean).join(": ");
+      return sanitizeGeminiErrorText(summary || raw, apiKey);
+    } catch {
+      return sanitizeGeminiErrorText(raw, apiKey);
+    }
+  } catch {
+    return "";
+  }
+}
+
 export class GeminiAiProvider implements AiProvider {
   readonly provider = "gemini";
   readonly model: string;
 
   constructor(
     private readonly apiKey: string,
-    model = process.env["GEMINI_MODEL"] || "gemini-2.5-flash",
+    model = process.env["GEMINI_MODEL"] || DEFAULT_GEMINI_MODEL,
   ) {
     this.model = model;
   }
@@ -144,19 +186,22 @@ export class GeminiAiProvider implements AiProvider {
     });
 
     if (!response.ok) {
-      throw new Error(`Gemini API error ${response.status}`);
+      const summary = await readGeminiErrorSummary(response, this.apiKey);
+      throw new Error(
+        summary ? `Gemini API error ${response.status}: ${summary}` : `Gemini API error ${response.status}`,
+      );
     }
 
     const data = (await response.json()) as {
       candidates?: Array<{
         content?: {
-          parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }>;
+          parts?: GeminiContentPart[];
         };
       }>;
       usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
     };
 
-    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    const parts = (data.candidates?.[0]?.content?.parts ?? []).filter((part) => part.thought !== true);
     const textParts = parts.map((p) => p.text).filter(Boolean).join("\n");
     const toolCalls: AiToolCall[] = parts
       .filter((p) => p.functionCall?.name)
@@ -182,7 +227,7 @@ export function createAiProviderFromEnv(
   if (!key) {
     return new MockAiProvider();
   }
-  return new GeminiAiProvider(key, env["GEMINI_MODEL"]?.trim() || "gemini-2.5-flash");
+  return new GeminiAiProvider(key, env["GEMINI_MODEL"]?.trim() || DEFAULT_GEMINI_MODEL);
 }
 
 export { DENTAL_ADMIN_SYSTEM_PROMPT, buildUserTurn };
