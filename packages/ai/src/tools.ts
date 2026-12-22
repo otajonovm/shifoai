@@ -20,7 +20,6 @@ export const geminiToolDeclarations = [
     parameters: {
       type: "object",
       properties: {},
-      additionalProperties: false,
     },
   },
   {
@@ -33,7 +32,6 @@ export const geminiToolDeclarations = [
         serviceId: { type: "string" },
       },
       required: ["date", "serviceId"],
-      additionalProperties: false,
     },
   },
   {
@@ -48,7 +46,6 @@ export const geminiToolDeclarations = [
         startsAt: { type: "string", description: "ISO-8601 start time" },
       },
       required: ["patientName", "phone", "serviceId", "startsAt"],
-      additionalProperties: false,
     },
   },
   {
@@ -61,7 +58,6 @@ export const geminiToolDeclarations = [
         reason: { type: "string" },
       },
       required: ["appointmentId", "reason"],
-      additionalProperties: false,
     },
   },
   {
@@ -73,7 +69,6 @@ export const geminiToolDeclarations = [
         reason: { type: "string" },
       },
       required: ["reason"],
-      additionalProperties: false,
     },
   },
 ] as const;

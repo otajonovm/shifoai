@@ -32,6 +32,7 @@ export {
 export {
   buildUserTurn,
   createAiProviderFromEnv,
+  DEFAULT_GEMINI_MODEL,
   DENTAL_ADMIN_SYSTEM_PROMPT,
   GeminiAiProvider,
   MockAiProvider,
