@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   buildDentalAdminSystemPrompt,
@@ -11,6 +12,7 @@ import {
   estimateCostUsd,
   evaluateAiGuard,
   maskPii,
+  parseStyleProfile,
   preferLanguage,
   runToolCallingLoop,
   startOfClinicDayUtc,
@@ -38,6 +40,7 @@ import {
 } from "@shifoai/schemas";
 import { PRISMA } from "../../common/prisma.module.js";
 import { AiService } from "../ai/ai.service.js";
+import { AiStyleService } from "../ai-style/ai-style.service.js";
 import { AppointmentsService } from "../appointments/appointments.service.js";
 import { ChannelsService } from "../channels/channels.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
@@ -175,6 +178,7 @@ export class ConversationsService {
     private readonly appointments: AppointmentsService,
     private readonly notifications: NotificationsService,
     private readonly channels: ChannelsService,
+    @Optional() private readonly style?: AiStyleService,
   ) {
     this.channel = createTelegramBusinessAdapterFromEnv();
     this.llm = ai.llm;
@@ -343,6 +347,9 @@ export class ConversationsService {
       });
 
       return mapMessage({ ...message, conversationId: id, externalMessageId: message.externalMessageId });
+    }).then((saved) => {
+      this.style?.scheduleLiveRefresh(clinicId);
+      return saved;
     });
   }
 
@@ -491,6 +498,20 @@ export class ConversationsService {
       clinicId,
       inbound.businessConnectionId ?? null,
     ));
+    const chatId = inbound.externalChatId ?? inbound.externalUserId;
+    const ownerTelegramId = await this.channels.resolveBusinessOwnerTelegramId(
+      clinicId,
+      inbound.businessConnectionId ?? null,
+    );
+    const fromDoctor =
+      Boolean(ownerTelegramId) &&
+      inbound.externalUserId === ownerTelegramId &&
+      !inbound.senderBusinessBotId;
+    const botEcho = Boolean(inbound.senderBusinessBotId);
+    const patientName = fromDoctor
+      ? (inbound.chatDisplayName ?? null)
+      : (inbound.externalUserName ?? inbound.chatDisplayName ?? null);
+
     const prepared = await withClinic(this.prisma, clinicId, async (tx) => {
       if (inbound.externalMessageId) {
         const existing = await tx.message.findFirst({
@@ -503,7 +524,7 @@ export class ConversationsService {
         where: {
           clinicId,
           channel: "telegram_business",
-          externalChatId: inbound.externalUserId,
+          externalChatId: chatId,
         },
       });
 
@@ -512,11 +533,14 @@ export class ConversationsService {
           data: {
             clinicId,
             channel: "telegram_business",
-            externalChatId: inbound.externalUserId,
+            externalChatId: chatId,
             externalBusinessConnectionId: inbound.businessConnectionId ?? null,
-            externalUserName: inbound.externalUserName ?? null,
-            status: "ai_active",
+            externalUserName: patientName,
+            status: fromDoctor ? "handed_off" : "ai_active",
             lastMessageAt: new Date(),
+            ...(fromDoctor
+              ? { handoffReason: "Shifokor Telegramda javob yozdi", handoffAt: new Date() }
+              : {}),
           },
         });
       }
@@ -525,19 +549,106 @@ export class ConversationsService {
     });
 
     if (prepared.duplicate) return { accepted: true, duplicate: true };
+    if (botEcho) return { accepted: true };
+
+    if (fromDoctor) {
+      await this.ingestDoctorText({
+        clinicId,
+        conversationId: prepared.conversationId,
+        text: inbound.text ?? "",
+        externalMessageId: inbound.externalMessageId,
+        businessConnectionId: inbound.businessConnectionId ?? null,
+        patientName,
+      });
+      this.style?.scheduleLiveRefresh(clinicId);
+      return { accepted: true };
+    }
 
     await this.ingestPatientText({
       clinicId,
       conversationId: prepared.conversationId,
       text: inbound.text ?? "",
       externalMessageId: inbound.externalMessageId,
-      externalUserName: inbound.externalUserName ?? null,
+      externalUserName: patientName,
       channel: "telegram_business",
       businessConnectionId: inbound.businessConnectionId ?? null,
       skipAutomation,
     });
 
     return { accepted: true };
+  }
+
+  private async ingestDoctorText(params: {
+    clinicId: string;
+    conversationId: string;
+    text: string;
+    externalMessageId?: string | null;
+    businessConnectionId?: string | null;
+    patientName?: string | null;
+  }): Promise<void> {
+    await withClinic(this.prisma, params.clinicId, async (tx) => {
+      const conversation = await tx.conversation.findFirst({
+        where: { id: params.conversationId, clinicId: params.clinicId },
+      });
+      if (!conversation) throw new NotFoundException();
+
+      if (params.externalMessageId) {
+        const dup = await tx.message.findFirst({
+          where: { clinicId: params.clinicId, externalMessageId: params.externalMessageId },
+        });
+        if (dup) return;
+      }
+
+      const body = params.text.trim();
+      if (!body) return;
+
+      const recentEcho = await tx.message.findFirst({
+        where: {
+          clinicId: params.clinicId,
+          conversationId: conversation.id,
+          senderType: { in: ["doctor", "ai"] },
+          direction: "outbound",
+          body,
+          createdAt: { gte: new Date(Date.now() - 15_000) },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (recentEcho) {
+        if (!recentEcho.externalMessageId && params.externalMessageId) {
+          await tx.message.update({
+            where: { id: recentEcho.id },
+            data: { externalMessageId: params.externalMessageId },
+          });
+        }
+        return;
+      }
+
+      const now = new Date();
+      await tx.message.create({
+        data: {
+          clinicId: params.clinicId,
+          conversationId: conversation.id,
+          direction: "outbound",
+          senderType: "doctor",
+          body,
+          externalMessageId: params.externalMessageId ?? null,
+          metadata: { source: "telegram_business" },
+        },
+      });
+      await tx.conversation.update({
+        where: { id: conversation.id },
+        data: {
+          status: "handed_off",
+          handoffReason: conversation.handoffReason ?? "Shifokor Telegramda javob yozdi",
+          handoffAt: conversation.handoffAt ?? now,
+          lastMessageAt: now,
+          unreadCount: 0,
+          externalUserName: conversation.externalUserName ?? params.patientName ?? null,
+          externalBusinessConnectionId:
+            params.businessConnectionId ?? conversation.externalBusinessConnectionId,
+        },
+      });
+    });
   }
 
   private async ingestPatientText(params: {
@@ -730,7 +841,7 @@ export class ConversationsService {
     try {
       const context = await withClinic(this.prisma, params.clinicId, async (tx) => {
         const clinic = await tx.clinic.findFirstOrThrow({ where: { id: params.clinicId } });
-        const [services, hours, history] = await Promise.all([
+        const [services, hours, history, styleRow] = await Promise.all([
           tx.service.findMany({
             where: { clinicId: params.clinicId, isActive: true },
             orderBy: { sortOrder: "asc" },
@@ -745,8 +856,9 @@ export class ConversationsService {
             take: 16,
             select: { senderType: true, body: true },
           }),
+          tx.clinicStyleProfile.findUnique({ where: { clinicId: params.clinicId } }),
         ]);
-        return { clinic, services, hours, history: history.reverse() };
+        return { clinic, services, hours, history: history.reverse(), styleRow };
       });
 
       const maskedHistory = buildMaskedHistoryContents(context.history, knownNames);
@@ -759,6 +871,9 @@ export class ConversationsService {
                 parts: [{ text: maskPii(params.text, knownNames).masked }],
               },
             ];
+      const styleProfile = context.styleRow
+        ? parseStyleProfile(context.styleRow.profileJson)
+        : null;
       const systemPrompt = buildDentalAdminSystemPrompt({
         clinicName: context.clinic.name,
         doctorName: context.clinic.doctorName,
@@ -779,6 +894,14 @@ export class ConversationsService {
           endTime: day.endTime,
           breaks: workingHoursBreaks(day.breaks),
         })),
+        style:
+          context.styleRow && styleProfile
+            ? {
+                enabled: context.styleRow.enabled,
+                customNotes: context.styleRow.customNotes,
+                profile: styleProfile,
+              }
+            : null,
       });
 
       const loop = await runToolCallingLoop({

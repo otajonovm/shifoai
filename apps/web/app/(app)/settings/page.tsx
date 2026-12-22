@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Bot,
   Building2,
+  Sparkles,
   CalendarClock,
   Globe,
   LogOut,
@@ -85,6 +86,9 @@ export default function SettingsPage() {
                 label="Bildirishnomalar va AI"
                 href="/settings/notifications"
               />
+            </ListItem>
+            <ListItem>
+              <ListRow icon={Sparkles} label="Shifokor uslubi" href="/settings/ai-style" />
             </ListItem>
           </ListGroup>
 

@@ -70,6 +70,9 @@ function createHarness(options: {
       findFirst: async () => clinic,
       findFirstOrThrow: async () => clinic,
     },
+    clinicStyleProfile: {
+      findUnique: async () => null,
+    },
     service: {
       findMany: async () => [
         {
@@ -133,6 +136,7 @@ function createHarness(options: {
   const channels = {
     applyTelegramWebhook: async () => undefined,
     resolveClinicIdByBusinessConnection: async () => "clinic01nur",
+    resolveBusinessOwnerTelegramId: async () => "900",
     allowsAutomation: async () => true,
   };
 

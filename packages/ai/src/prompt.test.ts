@@ -55,6 +55,62 @@ describe("clinic clock + administrator prompt", () => {
     expect(prompt).toMatch(/iliq/i);
     expect(prompt).toContain("xom JSON");
   });
+
+  it("injects an enabled style profile and keeps safety guardrails", () => {
+    const prompt = buildDentalAdminSystemPrompt({
+      clinicName: "Nur Dental",
+      doctorName: "Dr. Aziz",
+      within24h: true,
+      services: [],
+      workingHours: [],
+      style: {
+        enabled: true,
+        customNotes: "Har doim Assalomu alaykum deb boshlang.",
+        profile: {
+          greetingHabits: "Assalomu alaykum bilan boshlaydi",
+          formality: "siz",
+          averageMessageLength: "short",
+          emojiUsage: "rare",
+          languageMix: "uz",
+          signaturePhrases: ["bemalol yozing"],
+          closingStyle: "Kuting, tekshiraman",
+          toneSummary: "Iliq, sizlab, qisqa",
+          examples: ["Assalomu alaykum, bemalol yozing."],
+        },
+      },
+    });
+    expect(prompt).toContain("Shifokor uslubi");
+    expect(prompt).toContain("Iliq, sizlab, qisqa");
+    expect(prompt).toContain("Har doim Assalomu alaykum deb boshlang.");
+    expect(prompt).toContain("handoff_to_doctor");
+    expect(prompt).toContain("103");
+    expect(prompt).toMatch(/tashxis/i);
+  });
+
+  it("does not inject a disabled style profile", () => {
+    const prompt = buildDentalAdminSystemPrompt({
+      clinicName: "Nur Dental",
+      doctorName: "Dr. Aziz",
+      within24h: true,
+      services: [],
+      workingHours: [],
+      style: {
+        enabled: false,
+        profile: {
+          greetingHabits: "Salom",
+          formality: "sen",
+          averageMessageLength: "short",
+          emojiUsage: "none",
+          languageMix: "uz",
+          signaturePhrases: [],
+          closingStyle: "ok",
+          toneSummary: "MAXFIY_USLUB",
+          examples: [],
+        },
+      },
+    });
+    expect(prompt).not.toContain("MAXFIY_USLUB");
+  });
 });
 
 describe("masked conversation history", () => {

@@ -90,6 +90,15 @@ it("documents RLS and the shifo_admin role", () => {
     expect(schema).toContain(`@@map("${table}")`);
   }
   expect(schema).toContain('@@map("channel_connections")');
+  expect(schema).toContain('@@map("clinic_style_profiles")');
+  expect(modelBlock(schema, "ClinicStyleProfile")).toMatch(/profileJson\s+Json/);
+  expect(modelBlock(schema, "ClinicStyleProfile")).toMatch(/enabled\s+Boolean/);
+  const styleMigration = readPackageFile(
+    "prisma/migrations/20251222120000_clinic_style_profiles/migration.sql",
+  );
+  expect(styleMigration).toContain("clinic_style_profiles");
+  expect(styleMigration).toContain("FORCE ROW LEVEL SECURITY");
+  expect(styleMigration).toContain("clinic_style_profiles_tenant_isolation");
   const lookup = readPackageFile(
     "prisma/migrations/20251218100000_telegram_connect_lookup/migration.sql",
   );

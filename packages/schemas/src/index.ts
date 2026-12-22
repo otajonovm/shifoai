@@ -187,6 +187,20 @@ export type {
 export { appSurfaceSchema, dashboardShellSchema } from "./surface.js";
 export type { AppSurface, DashboardShell } from "./surface.js";
 export {
+  aiStyleAnalyzeTextSchema,
+  aiStyleImportTelegramSchema,
+  aiStylePatchSchema,
+  aiStyleSettingsSchema,
+  styleProfileSchema,
+} from "./ai-style.js";
+export type {
+  AiStyleAnalyzeText,
+  AiStyleImportTelegram,
+  AiStylePatch,
+  AiStyleSettings,
+  StyleProfileDto,
+} from "./ai-style.js";
+export {
   telegramAccountSchema,
   telegramBusinessConnectionIdSchema,
   telegramConnectTokenResponseSchema,

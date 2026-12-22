@@ -161,8 +161,24 @@ model Clinic {
   auditLogs             AuditLog[]
   refreshTokens         RefreshToken[]
   telegramLinkTokens    TelegramLinkToken[]
+  styleProfile          ClinicStyleProfile?
 
   @@map("clinics")
+}
+
+/// Per-clinic doctor writing-style profile. JSON holds anonymized style only — never raw patient PII.
+model ClinicStyleProfile {
+  id          String   @id @default(cuid())
+  clinicId    String   @unique @map("clinic_id")
+  clinic      Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  enabled     Boolean  @default(false)
+  profileJson Json     @default("{}") @map("profile_json")
+  sampleCount Int      @default(0) @map("sample_count")
+  customNotes String?  @map("custom_notes")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("clinic_style_profiles")
 }
 
 /// Clinic service catalog. Prices are whole UZS amounts.

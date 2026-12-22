@@ -12,6 +12,7 @@ it("delegates business_connection and /start connect updates", async () => {
       applied.push({ kind: event.kind, slug });
     },
     resolveClinicIdByBusinessConnection: async () => null,
+    resolveBusinessOwnerTelegramId: async () => null,
     allowsAutomation: async () => true,
   };
   const service = new ConversationsService(
@@ -81,6 +82,7 @@ it("saves a patient message but does not call the model when the connection is p
   const channels = {
     applyTelegramWebhook: async () => undefined,
     resolveClinicIdByBusinessConnection: async () => "clinicreal1",
+    resolveBusinessOwnerTelegramId: async () => null,
     allowsAutomation: async () => false,
   };
   const service = new ConversationsService(
@@ -103,4 +105,86 @@ it("saves a patient message but does not call the model when the connection is p
 
   expect(created).toEqual(["Ertaga plomba"]);
   expect(complete).not.toHaveBeenCalled();
+});
+
+it("stores a Telegram Business owner reply on the patient chat and does not call the model", async () => {
+  const created: Array<{ senderType?: string; direction?: string; body: string | null }> = [];
+  const conversationLookups: Array<string | undefined> = [];
+  const conversationUpdates: Array<Record<string, unknown>> = [];
+  const complete = vi.fn();
+  const tx = {
+    $executeRaw: async () => 0,
+    message: {
+      findFirst: async () => null,
+      create: async ({
+        data,
+      }: {
+        data: { body: string | null; senderType?: string; direction?: string };
+      }) => {
+        created.push({
+          senderType: data.senderType,
+          direction: data.direction,
+          body: data.body,
+        });
+        return data;
+      },
+    },
+    conversation: {
+      findFirst: async ({ where }: { where?: { externalChatId?: string } }) => {
+        conversationLookups.push(where?.externalChatId);
+        return {
+          id: "conv_patient",
+          clinicId: "clinicreal1",
+          patient: null,
+          externalUserName: "Dilnoza",
+          externalChatId: "77",
+          externalBusinessConnectionId: "bc_1",
+          status: "ai_active",
+          handoffReason: null,
+          handoffAt: null,
+        };
+      },
+      update: async ({ data }: { data: Record<string, unknown> }) => {
+        conversationUpdates.push(data);
+        return data;
+      },
+    },
+  };
+  const prisma = {
+    $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
+  };
+  const channels = {
+    applyTelegramWebhook: async () => undefined,
+    resolveClinicIdByBusinessConnection: async () => "clinicreal1",
+    resolveBusinessOwnerTelegramId: async () => "900",
+    allowsAutomation: async () => true,
+  };
+  const service = new ConversationsService(
+    prisma as never,
+    { llm: { complete, provider: "mock", model: "m" } } as unknown as AiService,
+    {} as AppointmentsService,
+    {} as NotificationsService,
+    channels as unknown as ChannelsService,
+  );
+
+  await service.handleTelegramWebhook({
+    business_message: {
+      message_id: 44,
+      text: "Ertaga 10:00 ga yozib qo'ydim",
+      from: { id: 900, first_name: "Aziz" },
+      chat: { id: 77, first_name: "Dilnoza" },
+      business_connection_id: "bc_1",
+    },
+  });
+
+  expect(conversationLookups).toContain("77");
+  expect(created).toEqual([
+    {
+      senderType: "doctor",
+      direction: "outbound",
+      body: "Ertaga 10:00 ga yozib qo'ydim",
+    },
+  ]);
+  expect(complete).not.toHaveBeenCalled();
+  expect(conversationUpdates.some((row) => row.status === "handed_off")).toBe(true);
 });

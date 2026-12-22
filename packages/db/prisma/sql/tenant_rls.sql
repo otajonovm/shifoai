@@ -16,5 +16,5 @@ CREATE POLICY patients_tenant_isolation ON patients
 -- clinics (id = current_setting...), users, branches, services, working_hours,
 -- refresh_tokens, telegram_link_tokens, appointments, channel_accounts,
 -- channel_identities, conversations, messages, drafts, import_rows,
--- outbox_events, ai_runs, audit_logs.
+-- outbox_events, ai_runs, audit_logs, clinic_style_profiles.
 -- platform_admins: deny-all policy for shifo_app.

@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { RequestMethod } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module.js";
 
 function apiPort(): number {
@@ -16,7 +17,9 @@ function apiPort(): number {
 }
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.useBodyParser("json", { limit: "6mb" });
+  app.useBodyParser("urlencoded", { extended: true, limit: "6mb" });
   const origin = process.env["WEB_ORIGIN"];
   const allowedOrigins = new Set(
     [origin, "http://localhost:3000", "http://127.0.0.1:3000"].filter(

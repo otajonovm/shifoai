@@ -15,7 +15,7 @@ export async function clearLoginLockout(identifier: string): Promise<boolean> {
   const port = Number(process.env["REDIS_PORT"] ?? "6379");
   const url = process.env["REDIS_URL"];
   const client = url
-    ? new Redis(url, { maxRetriesPerRequest: 1, enableOfflineQueue: false })
+    ? new Redis(url, { maxRetriesPerRequest: 1, enableOfflineQueue: false, lazyConnect: true })
     : new Redis({
         host,
         port,
@@ -25,9 +25,7 @@ export async function clearLoginLockout(identifier: string): Promise<boolean> {
       });
 
   try {
-    if (!url) {
-      await client.connect();
-    }
+    await client.connect();
     const removed = await client.del(lockoutKey(identifier));
     return removed > 0;
   } finally {

@@ -9,6 +9,10 @@ import {
   authMeResponseSchema,
   authSessionSchema,
   availableSlotsResponseSchema,
+  aiStyleAnalyzeTextSchema,
+  aiStyleImportTelegramSchema,
+  aiStylePatchSchema,
+  aiStyleSettingsSchema,
   aiUsageSummarySchema,
   clinicSettingsSchema,
   clinicSettingsUpdateSchema,
@@ -41,6 +45,10 @@ import {
   telegramConnectionSchema,
   telegramConnectionTestSchema,
   telegramLinkRequestSchema,
+  type AiStyleAnalyzeText,
+  type AiStyleImportTelegram,
+  type AiStylePatch,
+  type AiStyleSettings,
   type AiUsageSummary,
   type Appointment,
   type AppointmentCreate,
@@ -376,6 +384,34 @@ export class ApiClient {
 
   async getAiUsage(): Promise<AiUsageSummary> {
     return this.request("GET", "/api/v1/settings/ai-usage", aiUsageSummarySchema);
+  }
+
+  async getAiStyleSettings(): Promise<AiStyleSettings> {
+    return this.request("GET", "/api/v1/settings/ai-style", aiStyleSettingsSchema);
+  }
+
+  async analyzeAiStyleText(body: AiStyleAnalyzeText): Promise<AiStyleSettings> {
+    const payload = aiStyleAnalyzeTextSchema.parse(body);
+    return this.request("POST", "/api/v1/settings/ai-style/analyze-text", aiStyleSettingsSchema, payload);
+  }
+
+  async importAiStyleTelegram(body: AiStyleImportTelegram): Promise<AiStyleSettings> {
+    const payload = aiStyleImportTelegramSchema.parse(body);
+    return this.request(
+      "POST",
+      "/api/v1/settings/ai-style/import-telegram",
+      aiStyleSettingsSchema,
+      payload,
+    );
+  }
+
+  async refreshAiStyleLive(): Promise<AiStyleSettings> {
+    return this.request("POST", "/api/v1/settings/ai-style/refresh-live", aiStyleSettingsSchema);
+  }
+
+  async updateAiStyleSettings(body: AiStylePatch): Promise<AiStyleSettings> {
+    const payload = aiStylePatchSchema.parse(body);
+    return this.request("PATCH", "/api/v1/settings/ai-style", aiStyleSettingsSchema, payload);
   }
 
   async getTelegramConnection(): Promise<TelegramConnection> {
