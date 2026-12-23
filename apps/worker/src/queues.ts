@@ -5,6 +5,7 @@ export const QUEUE_NAMES = {
   imports: "imports",
   stt: "stt",
   doctorNotifications: "doctor-notifications",
+  doctorBotInbound: "doctor-bot-inbound",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -16,4 +17,5 @@ export const WORKER_QUEUES: readonly QueueName[] = [
   QUEUE_NAMES.imports,
   QUEUE_NAMES.stt,
   QUEUE_NAMES.doctorNotifications,
+  QUEUE_NAMES.doctorBotInbound,
 ];

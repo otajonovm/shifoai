@@ -21,8 +21,6 @@ import { ListGroup, ListItem, ListRow } from "../../../components/list-row";
 import { useAuth } from "../../../lib/auth-context";
 import { telegramStatusLabel, telegramStatusTone } from "../../../lib/telegram-status";
 
-const SOON = "Tez kunda";
-
 export default function SettingsPage() {
   const router = useRouter();
   const { logout, api, loading: authLoading, accessToken } = useAuth();
@@ -106,7 +104,7 @@ export default function SettingsPage() {
               />
             </ListItem>
             <ListItem>
-              <ListRow icon={MessageCircle} label="Doktor boti" value={SOON} disabled />
+              <ListRow icon={MessageCircle} label="Shifokor Telegram boti" href="/settings/notifications" />
             </ListItem>
           </ListGroup>
         </div>

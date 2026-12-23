@@ -19,6 +19,7 @@ export function verifyTelegramInitData(
   initData: string,
   botToken: string,
   nowSeconds = Math.floor(Date.now() / 1000),
+  maxAgeSeconds = TELEGRAM_INIT_DATA_MAX_AGE_SECONDS,
 ): TelegramInitUser {
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
@@ -51,7 +52,7 @@ export function verifyTelegramInitData(
   }
   const authDate = Number(authDateRaw);
   const age = nowSeconds - authDate;
-  if (age > TELEGRAM_INIT_DATA_MAX_AGE_SECONDS || authDate > nowSeconds + 30) {
+  if (age > maxAgeSeconds || authDate > nowSeconds + 30) {
     throw new TelegramInitDataError(401, "initData expired");
   }
 
@@ -79,9 +80,9 @@ export function verifyTelegramInitData(
 
 export function assertTelegramUserLink(
   telegramUserId: number,
-  linkedTelegramUserId: string | null,
+  linkedTelegramUserId: string | bigint | null,
 ): void {
-  if (linkedTelegramUserId === null || linkedTelegramUserId !== String(telegramUserId)) {
+  if (linkedTelegramUserId === null || String(linkedTelegramUserId) !== String(telegramUserId)) {
     throw new TelegramInitDataError(403, "Telegram account is not linked");
   }
 }

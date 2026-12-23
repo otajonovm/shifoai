@@ -453,6 +453,7 @@ export class ConversationsService {
         eventType: "HANDOFF_REQUESTED",
         patientLabel: updated.patient?.fullName ?? updated.externalUserName,
         detail: updated.handoffReason,
+        conversationId: updated.id,
       });
     }
 
@@ -1003,6 +1004,7 @@ export class ConversationsService {
         eventType: "EMERGENCY_103",
         patientLabel,
         detail: saved.emergency.reason ?? "Favqulodda holat",
+        conversationId: saved.conversation.id,
       });
       return;
     }
@@ -1076,6 +1078,7 @@ export class ConversationsService {
         eventType: "HANDOFF_REQUESTED",
         patientLabel,
         detail: reason,
+        conversationId: saved.conversation.id,
       });
       return;
     }
@@ -1094,7 +1097,7 @@ export class ConversationsService {
     const outcome: {
       handoffReason: string | null;
       linkedPatientId: string | null;
-      booked: { whenLabel: string; detail: string } | null;
+      booked: { whenLabel: string; detail: string; appointmentId: string } | null;
     } = {
       handoffReason: null,
       linkedPatientId: null,
@@ -1263,6 +1266,8 @@ export class ConversationsService {
         patientLabel,
         whenLabel: outcome.booked.whenLabel,
         detail: outcome.booked.detail,
+        appointmentId: outcome.booked.appointmentId,
+        conversationId: saved.conversation.id,
       });
     }
     if (outcome.handoffReason) {
@@ -1271,6 +1276,7 @@ export class ConversationsService {
         eventType: "HANDOFF_REQUESTED",
         patientLabel,
         detail: outcome.handoffReason,
+        conversationId: saved.conversation.id,
       });
     }
 
@@ -1355,7 +1361,7 @@ export class ConversationsService {
     handoff?: boolean;
     handoffReason?: string;
     patientId?: string;
-    booking?: { whenLabel: string; detail: string };
+    booking?: { whenLabel: string; detail: string; appointmentId: string };
   }> {
     if (call.name === "handoff_to_doctor") {
       const reason = String(call.arguments["reason"] ?? "AI handoff");
@@ -1481,6 +1487,7 @@ export class ConversationsService {
           booking: {
             whenLabel: appt.startAt,
             detail: appt.serviceName ?? "Qabul",
+            appointmentId: appt.id,
           },
         };
       } catch (error) {

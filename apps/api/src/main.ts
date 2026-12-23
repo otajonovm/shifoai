@@ -34,6 +34,7 @@ async function bootstrap(): Promise<void> {
       { path: "webhooks/:channel", method: RequestMethod.POST },
       { path: "webhooks/telegram", method: RequestMethod.POST },
       { path: "webhooks/telegram/:clinicSlug", method: RequestMethod.POST },
+      { path: "webhooks/doctor-telegram", method: RequestMethod.POST },
       { path: "webhooks/instagram", method: RequestMethod.GET },
       { path: "webhooks/instagram", method: RequestMethod.POST },
     ],

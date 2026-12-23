@@ -23,17 +23,27 @@ describe("verifyTelegramInitData", () => {
     expect(userId).toEqual({ id: 42 });
   });
 
-  it("rejects a bad hash, an expired auth date, and a missing hash", () => {
-    const initData = signedInitData(botToken);
-    expect(() => verifyTelegramInitData(initData, "other-token", 1700000100)).toThrow(
-      TelegramInitDataError,
-    );
+  it("rejects a tampered hash", () => {
+    const initData = signedInitData(botToken).replace(/hash=[0-9a-f]+/, `hash=${"ab".repeat(32)}`);
+    expect(() => verifyTelegramInitData(initData, botToken, 1700000100)).toThrow(TelegramInitDataError);
+  });
+
+  it("rejects an expired auth_date", () => {
     try {
-      verifyTelegramInitData(initData, botToken, 1700000000 + 60 * 60 + 5);
+      verifyTelegramInitData(signedInitData(botToken), botToken, 1700000000 + 60 * 60 + 5);
     } catch (error) {
       expect(error).toBeInstanceOf(TelegramInitDataError);
       expect((error as TelegramInitDataError).statusCode).toBe(401);
     }
+  });
+
+  it("rejects a payload signed with the wrong bot token", () => {
+    expect(() => verifyTelegramInitData(signedInitData(botToken), "other-token", 1700000100)).toThrow(
+      TelegramInitDataError,
+    );
+  });
+
+  it("rejects a missing hash", () => {
     expect(() => verifyTelegramInitData("auth_date=1700000000", botToken)).toThrow(
       /Missing initData hash/,
     );

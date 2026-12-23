@@ -74,7 +74,9 @@ Copy `.env.example` → `.env`. Local defaults point at Docker Postgres/Redis. L
 | `GEMINI_MODEL` | Default `gemini-3.5-flash-lite` |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BUSINESS_BOT_TOKEN` | Patient / Business bot |
 | `DOCTOR_BOT_TOKEN` / `TELEGRAM_DOCTOR_BOT_TOKEN` | Doctor notification bot |
-| `TELEGRAM_WEBHOOK_SECRET` | Webhook verification |
+| `DOCTOR_BOT_WEBHOOK_SECRET` | Doctor bot webhook `X-Telegram-Bot-Api-Secret-Token` |
+| `DOCTOR_BOT_USERNAME` | Optional bot username; otherwise resolved via `getMe` |
+| `TELEGRAM_WEBHOOK_SECRET` | Patient / Business webhook verification |
 | `META_APP_ID` / `META_APP_SECRET` / `META_WEBHOOK_VERIFY_TOKEN` | Instagram OAuth + webhook |
 | `META_LOGIN_CONFIG_ID` | Optional. When set, Instagram connect uses Meta Unified Login (`graph.facebook.com`). Leave unset for legacy Instagram Login. |
 | `INSTAGRAM_REDIRECT_URI` | Optional OAuth callback override |

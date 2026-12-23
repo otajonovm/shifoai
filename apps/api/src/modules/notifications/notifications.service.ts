@@ -1,10 +1,13 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
+  doctorAlertKeyboard,
   doctorBotTokenFromEnv,
   formatDoctorAlert,
   sendDoctorTelegramMessage,
+  webAppUrlFromEnv,
   type DoctorAlertEvent,
 } from "@shifoai/ai";
+import type { ClinicTransaction } from "@shifoai/db";
 import { withClinic, type PrismaClient } from "@shifoai/db";
 import type {
   AiUsageSummary,
@@ -158,9 +161,14 @@ export class NotificationsService {
     detail?: string | null;
     whenLabel?: string | null;
     processInline?: boolean;
+    conversationId?: string | null;
+    appointmentId?: string | null;
   }): Promise<{ deliveryId: string; status: DbDeliveryStatus }> {
     const clinic = await withClinic(this.prisma, params.clinicId, (tx) =>
       tx.clinic.findFirstOrThrow({ where: { id: params.clinicId } }),
+    );
+    const recipientChatId = await withClinic(this.prisma, params.clinicId, (tx) =>
+      resolveDoctorRecipientChatId(tx, params.clinicId, clinic.doctorTelegramChatId),
     );
 
     const enabled =
@@ -184,7 +192,7 @@ export class NotificationsService {
             clinicId: params.clinicId,
             eventType: toDbEvent(params.eventType),
             channel: DOCTOR_CHANNEL,
-            recipientId: clinic.doctorTelegramChatId,
+            recipientId: recipientChatId,
             payloadSummary: summary,
             status: "skipped",
             attempts: 0,
@@ -201,7 +209,7 @@ export class NotificationsService {
           clinicId: params.clinicId,
           eventType: toDbEvent(params.eventType),
           channel: DOCTOR_CHANNEL,
-          recipientId: clinic.doctorTelegramChatId,
+          recipientId: recipientChatId,
           payloadSummary: summary,
           status: "queued",
           attempts: 0,
@@ -210,7 +218,11 @@ export class NotificationsService {
     );
 
     if (params.processInline) {
-      const status = await this.processDelivery(delivery.id, params.clinicId, text);
+      const status = await this.processDelivery(delivery.id, params.clinicId, text, {
+        conversationId: params.conversationId,
+        appointmentId: params.appointmentId,
+        eventType: params.eventType,
+      });
       return { deliveryId: delivery.id, status };
     }
 
@@ -220,6 +232,8 @@ export class NotificationsService {
         deliveryId: delivery.id,
         clinicId: params.clinicId,
         eventType: params.eventType,
+        conversationId: params.conversationId,
+        appointmentId: params.appointmentId,
       };
       await queue.add("notify", job, {
         jobId: delivery.id,
@@ -231,7 +245,11 @@ export class NotificationsService {
           error instanceof Error ? error.message : "unknown"
         }`,
       );
-      const status = await this.processDelivery(delivery.id, params.clinicId, text);
+      const status = await this.processDelivery(delivery.id, params.clinicId, text, {
+        conversationId: params.conversationId,
+        appointmentId: params.appointmentId,
+        eventType: params.eventType,
+      });
       return { deliveryId: delivery.id, status };
     }
 
@@ -273,6 +291,11 @@ export class NotificationsService {
     deliveryId: string,
     clinicId: string,
     preparedText?: string,
+    links?: {
+      conversationId?: string | null;
+      appointmentId?: string | null;
+      eventType?: NotificationEventType;
+    },
   ): Promise<DbDeliveryStatus> {
     const row = await withClinic(this.prisma, clinicId, async (tx) => {
       const delivery = await tx.notificationDelivery.findFirst({
@@ -292,10 +315,21 @@ export class NotificationsService {
         detail: row.delivery.payloadSummary,
       });
 
+    const chatId = await withClinic(this.prisma, clinicId, (tx) =>
+      resolveDoctorRecipientChatId(tx, clinicId, row.clinic.doctorTelegramChatId),
+    );
+    const eventType =
+      links?.eventType ?? toApiEvent(row.delivery.eventType as DbNotificationEvent);
     const send = await sendDoctorTelegramMessage({
       token: doctorBotTokenFromEnv(),
-      chatId: row.clinic.doctorTelegramChatId,
+      chatId,
       text,
+      replyMarkup: doctorAlertKeyboard({
+        webAppUrl: webAppUrlFromEnv(),
+        eventType,
+        conversationId: links?.conversationId,
+        appointmentId: links?.appointmentId,
+      }),
     });
 
     const nextStatus: DbDeliveryStatus =
@@ -309,7 +343,7 @@ export class NotificationsService {
           attempts: { increment: 1 },
           lastError: send.status === "sent" ? null : send.reason,
           sentAt: send.status === "sent" ? new Date() : null,
-          recipientId: row.clinic.doctorTelegramChatId,
+          recipientId: chatId,
         },
       }),
     );
@@ -319,6 +353,26 @@ export class NotificationsService {
     }
     return nextStatus;
   }
+}
+
+export async function resolveDoctorRecipientChatId(
+  tx: ClinicTransaction,
+  clinicId: string,
+  fallbackChatId: string | null,
+): Promise<string | null> {
+  const owner = await tx.user.findFirst({
+    where: { clinicId, role: "OWNER", isActive: true, telegramChatId: { not: null } },
+    select: { telegramChatId: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (owner?.telegramChatId != null) return String(owner.telegramChatId);
+  const doctor = await tx.user.findFirst({
+    where: { clinicId, isActive: true, telegramChatId: { not: null } },
+    select: { telegramChatId: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (doctor?.telegramChatId != null) return String(doctor.telegramChatId);
+  return fallbackChatId;
 }
 
 function mapDelivery(row: {

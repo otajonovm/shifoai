@@ -39,6 +39,13 @@ const BOTTOM_NAV: NavEntry[] = [
   { href: "/settings", label: "Ko'proq", icon: MoreHorizontal },
 ];
 
+const TELEGRAM_NAV: NavEntry[] = [
+  { href: "/", label: "Bugun", icon: Home },
+  { href: "/chats", label: "Chatlar", icon: MessageCircle },
+  { href: "/patients", label: "Bemorlar", icon: Users },
+  { href: "/settings", label: "Sozlamalar", icon: Settings },
+];
+
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") {
     return pathname === "/";
@@ -85,24 +92,26 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const { user, loading, telegram } = useAuth();
+  const nav = telegram ? TELEGRAM_NAV : BOTTOM_NAV;
 
   useEffect(() => {
-    if (!loading && !user) {
+    if (!loading && !user && !telegram) {
       router.replace("/login");
     }
-  }, [loading, user, router]);
+  }, [loading, user, router, telegram]);
 
   if (loading || !user) {
     return (
       <div className="shifo-login-page">
-        <p>Yuklanmoqda…</p>
+        <p>{telegram && !loading && !user ? "Telegram akkauntingiz ulanmagan. Avval veb-paneldan Shifokor botini ulang." : "Yuklanmoqda…"}</p>
       </div>
     );
   }
 
   return (
-    <div className="shifo-app">
+    <div className={telegram ? "shifo-app shifo-app-telegram" : "shifo-app"}>
+      {telegram ? null : (
       <aside className="shifo-sidebar">
         <BrandLogo markSize={32} />
         <nav className="shifo-nav" aria-label="Asosiy menyu">
@@ -119,6 +128,7 @@ export function AppShell({
           ))}
         </nav>
       </aside>
+      )}
       <div className="shifo-main-column">
         <header className="shifo-topbar">
           <div className="shifo-topbar-title">
@@ -142,7 +152,7 @@ export function AppShell({
         </main>
       </div>
       <nav className="shifo-bottom-nav" aria-label="Mobil menyu">
-        {BOTTOM_NAV.map(({ href, label, icon: Icon }) => (
+        {nav.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
             href={href}

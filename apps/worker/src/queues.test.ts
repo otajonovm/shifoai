@@ -11,9 +11,11 @@ it("registers the foundation queues", () => {
     "imports",
     "stt",
     "doctor-notifications",
+    "doctor-bot-inbound",
   ]);
   expect(QUEUE_NAMES.channelOutbound).toBe("channel-outbound");
   expect(QUEUE_NAMES.doctorNotifications).toBe("doctor-notifications");
+  expect(QUEUE_NAMES.doctorBotInbound).toBe("doctor-bot-inbound");
 });
 
 it("reads a local Redis connection and scopes a clinic", () => {

@@ -9,6 +9,7 @@ import { ChannelsModule } from "./modules/channels/channels.module.js";
 import { ClinicModule } from "./modules/clinic/clinic.module.js";
 import { ConversationsModule } from "./modules/conversations/conversations.module.js";
 import { DraftsModule } from "./modules/drafts/drafts.module.js";
+import { DoctorBotModule } from "./modules/doctor-bot/doctor-bot.module.js";
 import { NotificationsModule } from "./modules/notifications/notifications.module.js";
 import { PatientsModule } from "./modules/patients/patients.module.js";
 import { WebhooksController } from "./webhooks/webhooks.controller.js";
@@ -26,6 +27,7 @@ import { WebhooksController } from "./webhooks/webhooks.controller.js";
     AiModule,
     AiStyleModule,
     NotificationsModule,
+    DoctorBotModule,
   ],
   controllers: [HealthController, WebhooksController],
 })

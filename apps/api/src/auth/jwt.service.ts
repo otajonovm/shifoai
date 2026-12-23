@@ -22,12 +22,13 @@ export class JwtService {
     sub: string;
     clinicId: string;
     role: ClinicRole;
+    amr?: "password" | "tg";
   }): Promise<{ token: string; expiresIn: number }> {
     const claims = tenantAccessClaims({
       sub: input.sub,
       clinicId: input.clinicId,
       role: input.role,
-      amr: "password",
+      amr: input.amr ?? "password",
     });
     const token = await new SignJWT({
       clinic_id: claims.clinic_id,
