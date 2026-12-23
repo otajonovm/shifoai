@@ -1,12 +1,14 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { Inject, Logger } from "@nestjs/common";
 import {
+  doctorAlertKeyboard,
   doctorBotTokenFromEnv,
   formatDoctorAlert,
   sendDoctorTelegramMessage,
+  webAppUrlFromEnv,
   type DoctorAlertEvent,
 } from "@shifoai/ai";
-import { withClinic, type PrismaClient } from "@shifoai/db";
+import { withClinic, type ClinicTransaction, type PrismaClient } from "@shifoai/db";
 import type { Job } from "bullmq";
 import { PRISMA } from "./prisma.js";
 import { QUEUE_NAMES } from "./queues.js";
@@ -15,6 +17,8 @@ export interface DoctorNotificationJobData {
   deliveryId: string;
   clinicId: string;
   eventType: DoctorAlertEvent;
+  conversationId?: string | null;
+  appointmentId?: string | null;
 }
 
 function toApiEvent(
@@ -36,7 +40,7 @@ export class DoctorNotificationsProcessor extends WorkerHost {
   }
 
   async process(job: Job<DoctorNotificationJobData>): Promise<void> {
-    const { deliveryId, clinicId } = job.data;
+    const { deliveryId, clinicId, conversationId, appointmentId, eventType } = job.data;
     const row = await withClinic(this.prisma, clinicId, async (tx) => {
       const delivery = await tx.notificationDelivery.findFirst({
         where: { id: deliveryId, clinicId },
@@ -57,10 +61,19 @@ export class DoctorNotificationsProcessor extends WorkerHost {
       detail: row.delivery.payloadSummary,
     });
 
+    const chatId = await withClinic(this.prisma, clinicId, (tx) =>
+      resolveDoctorRecipientChatId(tx, clinicId, row.clinic.doctorTelegramChatId),
+    );
     const send = await sendDoctorTelegramMessage({
       token: doctorBotTokenFromEnv(),
-      chatId: row.clinic.doctorTelegramChatId,
+      chatId,
       text,
+      replyMarkup: doctorAlertKeyboard({
+        webAppUrl: webAppUrlFromEnv(),
+        eventType,
+        conversationId,
+        appointmentId,
+      }),
     });
 
     const status =
@@ -74,7 +87,7 @@ export class DoctorNotificationsProcessor extends WorkerHost {
           attempts: { increment: 1 },
           lastError: send.status === "sent" ? null : send.reason,
           sentAt: send.status === "sent" ? new Date() : null,
-          recipientId: row.clinic.doctorTelegramChatId,
+          recipientId: chatId,
         },
       }),
     );
@@ -83,4 +96,24 @@ export class DoctorNotificationsProcessor extends WorkerHost {
       throw new Error(send.reason);
     }
   }
+}
+
+async function resolveDoctorRecipientChatId(
+  tx: ClinicTransaction,
+  clinicId: string,
+  fallbackChatId: string | null,
+): Promise<string | null> {
+  const owner = await tx.user.findFirst({
+    where: { clinicId, role: "OWNER", isActive: true, telegramChatId: { not: null } },
+    select: { telegramChatId: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (owner?.telegramChatId != null) return String(owner.telegramChatId);
+  const doctor = await tx.user.findFirst({
+    where: { clinicId, isActive: true, telegramChatId: { not: null } },
+    select: { telegramChatId: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (doctor?.telegramChatId != null) return String(doctor.telegramChatId);
+  return fallbackChatId;
 }

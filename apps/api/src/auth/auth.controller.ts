@@ -14,10 +14,14 @@ import {
   authLogoutResponseSchema,
   authMeResponseSchema,
   authSessionSchema,
+  telegramWebAppAuthRequestSchema,
+  telegramWebAppAuthResponseSchema,
   type AuthLoginRequest,
   type AuthLogoutResponse,
   type AuthMeResponse,
   type AuthSession,
+  type TelegramWebAppAuthRequest,
+  type TelegramWebAppAuthResponse,
 } from "@shifoai/schemas";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { AuthService } from "./auth.service.js";
@@ -80,6 +84,13 @@ export class AuthController {
   @UseGuards(TenantGuard)
   async me(@CurrentTenant() tenant: TenantContext): Promise<AuthMeResponse> {
     return authMeResponseSchema.parse(await this.auth.me(tenant.userId, tenant.clinicId));
+  }
+
+  @Post("telegram-webapp")
+  async telegramWebApp(
+    @Body(new ZodPipe(telegramWebAppAuthRequestSchema)) body: TelegramWebAppAuthRequest,
+  ): Promise<TelegramWebAppAuthResponse> {
+    return telegramWebAppAuthResponseSchema.parse(await this.auth.loginWithTelegramWebApp(body.initData));
   }
 
   private readRefreshCookie(req: Request): string | undefined {

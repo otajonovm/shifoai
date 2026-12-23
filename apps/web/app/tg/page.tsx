@@ -1,29 +1,33 @@
-import { Card, PageShell } from "@shifoai/ui";
+"use client";
 
-export default function MiniAppPage() {
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+
+export default function MiniAppEntryPage() {
+  const router = useRouter();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab");
+    const id = params.get("id");
+    if (tab === "chats") {
+      router.replace(id ? `/chats?c=${encodeURIComponent(id)}` : "/chats");
+      return;
+    }
+    if (tab === "patients") {
+      router.replace(id ? `/patients/${encodeURIComponent(id)}` : "/patients");
+      return;
+    }
+    if (tab === "settings") {
+      router.replace("/settings");
+      return;
+    }
+    router.replace(id ? `/?id=${encodeURIComponent(id)}` : "/");
+  }, [router]);
+
   return (
-    <PageShell
-      product="ShifoAI"
-      eyebrow="Telegram mini-ilova"
-      title="Shifokor ilovasi"
-      lede="Kabinetning Telegramdagi ko'rinishi. Hisobni ulash, bemorlar va qabullar shu yerda ochiladi."
-      apiConfigured
-      variant="miniapp"
-    >
-      <section className="shifo-grid" aria-label="Keyingi qadamlar">
-        <Card>
-          <h2>Hisobni ulash</h2>
-          <p>Veb-kabinetdan olingan bir martalik kod orqali Telegram hisobi ulanadi.</p>
-        </Card>
-        <Card>
-          <h2>Bemorlar</h2>
-          <p>Ulangan hisobdagi bemorlar ro'yxati shu yerda turadi.</p>
-        </Card>
-        <Card>
-          <h2>Qabullar</h2>
-          <p>Kun tartibi mini-ilovada ochiladi.</p>
-        </Card>
-      </section>
-    </PageShell>
+    <div className="shifo-login-page">
+      <p>Yuklanmoqda…</p>
+    </div>
   );
 }

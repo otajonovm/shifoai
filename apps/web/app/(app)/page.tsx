@@ -23,6 +23,11 @@ export default function TodayPage() {
   const [homeQuery, setHomeQuery] = useState("");
   const [dashboard, setDashboard] = useState<TodayDashboardResponse | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHighlightId(new URLSearchParams(window.location.search).get("id"));
+  }, []);
 
   const reload = useCallback(async (): Promise<void> => {
     setDashboard(await api.getTodayDashboard());
@@ -161,7 +166,11 @@ export default function TodayPage() {
           ) : (
             <ul className="shifo-appt-list">
               {dashboard.appointments.map((appt) => (
-                <li key={appt.id} className="shifo-appt-row">
+                <li
+                  key={appt.id}
+                  className="shifo-appt-row"
+                  aria-current={highlightId === appt.id ? "true" : undefined}
+                >
                   <div className="shifo-appt-time">
                     <strong>{formatTashkentTime(appt.startAt)}</strong>
                     <span>

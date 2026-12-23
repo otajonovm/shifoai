@@ -10,7 +10,7 @@ import { useAuth } from "../../lib/auth-context";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, user, loading } = useAuth();
+  const { login, user, loading, telegram } = useAuth();
   const [identifier, setIdentifier] = useState("doctor@shifoai.uz");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{
@@ -26,6 +26,20 @@ export default function LoginPage() {
       router.replace("/");
     }
   }, [loading, user, router]);
+
+  if (telegram) {
+    return (
+      <div className="shifo-login-page">
+        <p>
+          {loading
+            ? "Yuklanmoqda…"
+            : user
+              ? "Yuklanmoqda…"
+              : "Telegram akkauntingiz ulanmagan. Avval veb-paneldan Shifokor botini ulang."}
+        </p>
+      </div>
+    );
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();

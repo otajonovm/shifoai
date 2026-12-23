@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Inject,
@@ -6,6 +7,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { doctorBotTokenFromEnv } from "@shifoai/ai";
 import { withClinic, type PrismaClient } from "@shifoai/db";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
@@ -19,6 +21,10 @@ import { decideRefresh } from "./refresh-token.js";
 import { JwtService } from "./jwt.service.js";
 import { LoginLockoutService } from "./login-lockout.service.js";
 import { PasswordService } from "./password.service.js";
+import { TelegramInitDataError, verifyTelegramInitData } from "./telegram-init-data.js";
+
+const TELEGRAM_UNLINKED_MESSAGE =
+  "Telegram akkauntingiz ulanmagan. Avval veb-paneldan Shifokor botini ulang.";
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -272,6 +278,58 @@ export class AuthService {
       });
     });
     return { ok: true };
+  }
+
+  async loginWithTelegramWebApp(initData: string): Promise<AuthSession> {
+    const botToken = doctorBotTokenFromEnv();
+    if (!botToken) {
+      throw new UnauthorizedException("Doctor bot is not configured");
+    }
+
+    let telegramUserId: number;
+    try {
+      telegramUserId = verifyTelegramInitData(initData, botToken).id;
+    } catch (error) {
+      if (error instanceof TelegramInitDataError) {
+        throw new UnauthorizedException("Invalid Telegram initData");
+      }
+      throw error;
+    }
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        user_id: string;
+        clinic_id: string;
+        role: ClinicRole;
+        telegram_chat_id: bigint | null;
+      }>
+    >`SELECT * FROM resolve_doctor_by_tg_id(${BigInt(telegramUserId)})`;
+    const resolved = rows[0];
+    if (!resolved) {
+      throw new ForbiddenException(TELEGRAM_UNLINKED_MESSAGE);
+    }
+
+    const user = await withClinic(this.prisma, resolved.clinic_id, (tx) =>
+      tx.user.findUnique({ where: { id: resolved.user_id } }),
+    );
+    if (!user || !user.isActive) {
+      throw new ForbiddenException(TELEGRAM_UNLINKED_MESSAGE);
+    }
+    if (user.telegramUserId === null || user.telegramUserId !== BigInt(telegramUserId)) {
+      throw new ForbiddenException(TELEGRAM_UNLINKED_MESSAGE);
+    }
+
+    const access = await this.jwt.signTenantAccess({
+      sub: user.id,
+      clinicId: user.clinicId,
+      role: user.role,
+      amr: "tg",
+    });
+    return {
+      accessToken: access.token,
+      expiresIn: access.expiresIn,
+      user: toAuthUser(user),
+    };
   }
 
   async me(userId: string, clinicId: string): Promise<{ user: AuthUser }> {

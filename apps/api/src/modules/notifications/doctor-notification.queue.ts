@@ -7,6 +7,8 @@ export interface DoctorNotificationJob {
   deliveryId: string;
   clinicId: string;
   eventType: "NEW_AI_BOOKING" | "HANDOFF_REQUESTED" | "EMERGENCY_103";
+  conversationId?: string | null;
+  appointmentId?: string | null;
 }
 
 let queueSingleton: Queue<DoctorNotificationJob> | null = null;

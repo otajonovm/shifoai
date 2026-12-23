@@ -261,7 +261,8 @@ model User {
   email              String?
   /// argon2id hash. Never store the password.
   passwordHash       String     @map("password_hash")
-  telegramUserId     String?    @unique @map("telegram_user_id")
+  telegramUserId     BigInt?    @unique @map("telegram_user_id")
+  telegramChatId     BigInt?    @map("telegram_chat_id")
   /// AES-256-GCM envelope from @shifoai/crypto. Null until TOTP is enrolled.
   totpSecretEnc      String?    @map("totp_secret_enc")
   totpEnabled        Boolean    @default(false) @map("totp_enabled")
@@ -278,6 +279,7 @@ model User {
   @@unique([clinicId, email])
   @@unique([clinicId, phoneE164])
   @@index([clinicId])
+  @@index([telegramChatId])
   @@map("users")
 }
 
@@ -333,6 +335,7 @@ model TelegramLinkToken {
 
   @@index([userId])
   @@index([clinicId])
+  @@index([expiresAt])
   @@map("telegram_link_tokens")
 }
 

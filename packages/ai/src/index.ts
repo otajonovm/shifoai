@@ -7,10 +7,40 @@ export {
   type DoctorAlertEvent,
 } from "./doctor-alert.js";
 export {
+  answerDoctorCallbackQuery,
+  doctorAlertKeyboard,
   doctorBotTokenFromEnv,
+  doctorBotUsernameFromEnv,
+  doctorBotWebhookSecretFromEnv,
+  doctorMiniAppKeyboard,
+  editDoctorTelegramMessage,
+  miniAppUrl,
+  resetDoctorBotUsernameCache,
+  resolveDoctorBotUsername,
   sendDoctorTelegramMessage,
+  setDoctorChatMenuButton,
+  webAppUrlFromEnv,
   type DoctorTelegramSendResult,
+  type TelegramInlineKeyboardButton,
+  type TelegramInlineKeyboardMarkup,
+  type TelegramReplyMarkup,
 } from "./doctor-telegram.js";
+export {
+  DOCTOR_BOT_UPDATE_DEDUPE_TTL_SECONDS,
+  TELEGRAM_LINK_TOKEN_TTL_MS,
+  hashTelegramLinkToken,
+  isTodayCommand,
+  parseDoctorBotCallback,
+  parseDoctorBotUpdate,
+  startPayload,
+  verifyDoctorBotWebhookSecret,
+  type DoctorBotCallback,
+  type DoctorBotCallbackQuery,
+  type DoctorBotMessage,
+  type DoctorBotTelegramUser,
+  type DoctorBotUpdate,
+} from "./doctor-bot.js";
+export { handleDoctorBotUpdate } from "./doctor-bot-handler.js";
 export {
   evaluateAiGuard,
   startOfClinicDayUtc,

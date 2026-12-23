@@ -1,10 +1,13 @@
-import type { Metadata } from "next";
-import type { ReactNode } from "react";
+"use client";
 
-export const metadata: Metadata = {
-  title: "Mini-ilova",
-};
+import type { ReactNode } from "react";
+import { TelegramSdk } from "../../components/telegram-sdk";
+import { AuthProvider } from "../../lib/auth-context";
 
 export default function MiniAppLayout({ children }: { children: ReactNode }) {
-  return children;
+  return (
+    <AuthProvider>
+      <TelegramSdk>{children}</TelegramSdk>
+    </AuthProvider>
+  );
 }

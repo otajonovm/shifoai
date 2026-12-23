@@ -9,15 +9,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AuthUser } from "@shifoai/schemas";
+import type { AuthSession, AuthUser } from "@shifoai/schemas";
 import { ApiError } from "@shifoai/api-client";
 import { createWebApiClient } from "./api";
 import { readAccessToken, writeAccessToken } from "./auth-storage";
+import { loadTelegramWebApp } from "./telegram-webapp";
 
 interface AuthState {
   user: AuthUser | null;
   accessToken: string | null;
   loading: boolean;
+  telegram: boolean;
   login: (identifier: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   api: ReturnType<typeof createWebApiClient>;
@@ -25,10 +27,64 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+type BootstrapResult =
+  | { kind: "session"; session: AuthSession; telegram: boolean }
+  | { kind: "anonymous"; telegram: boolean };
+
+let bootstrapPromise: Promise<BootstrapResult> | null = null;
+
+async function bootstrapSession(): Promise<BootstrapResult> {
+  const webApp = await loadTelegramWebApp();
+  const initData = webApp?.initData?.trim() ?? "";
+  if (initData) {
+    const session = await createWebApiClient(null, { credentials: "omit" }).telegramWebApp({
+      initData,
+    });
+    return { kind: "session", session, telegram: true };
+  }
+
+  const existing = readAccessToken();
+  if (existing) {
+    try {
+      const me = await createWebApiClient(existing).me();
+      return {
+        kind: "session",
+        session: { accessToken: existing, expiresIn: 0, user: me.user },
+        telegram: false,
+      };
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) {
+        throw error;
+      }
+    }
+  }
+
+  try {
+    const refreshed = await createWebApiClient().refresh();
+    return { kind: "session", session: refreshed, telegram: false };
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      return { kind: "anonymous", telegram: false };
+    }
+    throw error;
+  }
+}
+
+function getBootstrapPromise(): Promise<BootstrapResult> {
+  if (!bootstrapPromise) {
+    bootstrapPromise = bootstrapSession().catch((error: unknown) => {
+      bootstrapPromise = null;
+      throw error;
+    });
+  }
+  return bootstrapPromise;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [telegram, setTelegram] = useState(false);
 
   const applySession = useCallback((token: string, nextUser: AuthUser) => {
     writeAccessToken(token);
@@ -45,31 +101,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     async function bootstrap(): Promise<void> {
-      const existing = readAccessToken();
       try {
-        if (existing) {
-          try {
-            const me = await createWebApiClient(existing).me();
-            if (!cancelled) {
-              applySession(existing, me.user);
-            }
-            return;
-          } catch (error) {
-            if (!(error instanceof ApiError && error.status === 401)) {
-              throw error;
-            }
-          }
+        const result = await getBootstrapPromise();
+        if (cancelled) return;
+        setTelegram(result.telegram);
+        if (result.kind === "session") {
+          applySession(result.session.accessToken, result.session.user);
+        } else {
+          clearSession();
         }
-        const refreshed = await createWebApiClient().refresh();
-        if (!cancelled) {
-          applySession(refreshed.accessToken, refreshed.user);
-        }
-      } catch (error) {
+      } catch {
         if (!cancelled) {
           clearSession();
-          if (!(error instanceof ApiError && (error.status === 401 || error.status === 403))) {
-            // Ignore bootstrap failures; login page will handle them.
-          }
         }
       } finally {
         if (!cancelled) {
@@ -86,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (identifier: string, password: string) => {
       const session = await createWebApiClient().login({ identifier, password });
+      bootstrapPromise = null;
       applySession(session.accessToken, session.user);
     },
     [applySession],
@@ -93,22 +137,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await createWebApiClient(accessToken).logout();
+      if (!telegram) {
+        await createWebApiClient(accessToken).logout();
+      }
     } finally {
+      bootstrapPromise = null;
       clearSession();
     }
-  }, [accessToken, clearSession]);
+  }, [accessToken, clearSession, telegram]);
 
   const value = useMemo<AuthState>(
     () => ({
       user,
       accessToken,
       loading,
+      telegram,
       login,
       logout,
-      api: createWebApiClient(accessToken),
+      api: createWebApiClient(accessToken, telegram ? { credentials: "omit" } : undefined),
     }),
-    [user, accessToken, loading, login, logout],
+    [user, accessToken, loading, telegram, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Bell, Bot } from "lucide-react";
 import { ApiError } from "@shifoai/api-client";
-import type { AiUsageSummary, NotificationSettings } from "@shifoai/schemas";
+import type { AiUsageSummary, DoctorBotStatus, NotificationSettings } from "@shifoai/schemas";
 import { Button, Card, Field, Input, Switch } from "@shifoai/ui";
 import { AppShell } from "../../../../components/app-shell";
 import { SettingsBack } from "../../../../components/settings-back";
@@ -31,15 +31,18 @@ export default function NotificationSettingsPage() {
   const { show, toast } = useToast();
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [usage, setUsage] = useState<AiUsageSummary | null>(null);
+  const [doctorBot, setDoctorBot] = useState<DoctorBotStatus | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function reload(): Promise<void> {
-    const [nextSettings, nextUsage] = await Promise.all([
+    const [nextSettings, nextUsage, nextBot] = await Promise.all([
       api.getNotificationSettings(),
       api.getAiUsage(),
+      api.getDoctorBotStatus(),
     ]);
     setSettings(nextSettings);
     setUsage(nextUsage);
+    setDoctorBot(nextBot);
   }
 
   useEffect(() => {
@@ -86,6 +89,46 @@ export default function NotificationSettingsPage() {
     }
   }
 
+  async function connectDoctorBot(): Promise<void> {
+    setBusy(true);
+    try {
+      const link = await api.createDoctorBotLinkToken();
+      window.open(link.deepLink, "_blank", "noopener,noreferrer");
+      show("info", "Telegram ochildi. Botda Start ni bosing.");
+    } catch (err) {
+      show("danger", err instanceof ApiError ? err.message : "Ulash havolasini olib bo'lmadi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unlinkDoctorBot(): Promise<void> {
+    setBusy(true);
+    try {
+      await api.unlinkDoctorBot();
+      setDoctorBot(await api.getDoctorBotStatus());
+      show("success", "Shifokor boti uzildi.");
+    } catch (err) {
+      show("danger", err instanceof ApiError ? err.message : "Botni uzib bo'lmadi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendDoctorBotTest(): Promise<void> {
+    setBusy(true);
+    try {
+      const result = await api.testDoctorBot();
+      if (result.status === "sent") show("success", result.message);
+      else if (result.status === "skipped") show("info", result.message);
+      else show("danger", result.message);
+    } catch (err) {
+      show("danger", err instanceof ApiError ? err.message : "Test xabar yuborilmadi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendTest(): Promise<void> {
     setBusy(true);
     try {
@@ -111,7 +154,53 @@ export default function NotificationSettingsPage() {
         <Card>
           <div className="shifo-card-head">
             <h2>
-              <Bell size={18} aria-hidden="true" /> Doktor boti
+              <Bell size={18} aria-hidden="true" /> Shifokor Telegram boti
+            </h2>
+            {doctorBot ? (
+              <span className={`shifo-badge ${doctorBot.linked ? "shifo-badge-success" : "shifo-badge-neutral"}`}>
+                {doctorBot.linked ? "Ulangan" : doctorBot.configured ? "Ulanmagan" : "Sozlanmagan"}
+              </span>
+            ) : null}
+          </div>
+          {doctorBot ? (
+            <div className="shifo-stack">
+              <p className="shifo-muted">
+                {doctorBot.botUsername
+                  ? `@${doctorBot.botUsername}`
+                  : "Bot username hali aniqlanmagan."}{" "}
+                Mini-ilova Telegram ichida cookie ishlatmaydi.
+              </p>
+              <div className="shifo-modal-actions">
+                <Button type="button" disabled={busy || !doctorBot.configured} onClick={() => void connectDoctorBot()}>
+                  Telegram botni ulash
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy || !doctorBot.linked}
+                  onClick={() => void sendDoctorBotTest()}
+                >
+                  Test xabar yuborish
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy || !doctorBot.linked}
+                  onClick={() => void unlinkDoctorBot()}
+                >
+                  Uzish
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="shifo-muted">Yuklanmoqda…</p>
+          )}
+        </Card>
+
+        <Card>
+          <div className="shifo-card-head">
+            <h2>
+              <Bell size={18} aria-hidden="true" /> Bildirishnomalar
             </h2>
           </div>
           {settings ? (

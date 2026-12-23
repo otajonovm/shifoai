@@ -4,7 +4,7 @@ import type { ConversationsService } from "../modules/conversations/conversation
 import { WebhooksController } from "./webhooks.controller.js";
 
 it("acknowledges a generic webhook without reading the body", () => {
-  const controller = new WebhooksController({} as ConversationsService);
+  const controller = new WebhooksController({} as ConversationsService, {} as never);
   expect(controller.accept("instagram")).toEqual({ accepted: true });
 });
 
@@ -16,7 +16,7 @@ it("forwards a business connection with the clinic slug", async () => {
       calls.push({ body, slug });
       return { accepted: true as const };
     },
-  } as unknown as ConversationsService);
+  } as unknown as ConversationsService, {} as never);
   const body = { business_connection: { id: "bc_1", user: { id: 1 }, is_enabled: false } };
   await controller.telegramForClinic("nur", "secret", body);
   expect(calls).toEqual([{ body, slug: "nur" }]);
@@ -26,6 +26,6 @@ it("rejects a telegram webhook with the wrong secret", async () => {
   const controller = new WebhooksController({
     verifyTelegramSecret: () => false,
     handleTelegramWebhook: async () => ({ accepted: true as const }),
-  } as unknown as ConversationsService);
+  } as unknown as ConversationsService, {} as never);
   await expect(controller.telegram("nope", {})).rejects.toBeInstanceOf(UnauthorizedException);
 });

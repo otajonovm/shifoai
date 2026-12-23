@@ -302,7 +302,7 @@ export class ChannelsService {
         select: { telegramUserId: true },
         orderBy: { createdAt: "asc" },
       });
-      return owner?.telegramUserId ?? null;
+      return owner?.telegramUserId != null ? String(owner.telegramUserId) : null;
     });
   }
 

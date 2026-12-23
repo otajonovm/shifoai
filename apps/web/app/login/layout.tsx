@@ -1,8 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { TelegramSdk } from "../../components/telegram-sdk";
 import { AuthProvider } from "../../lib/auth-context";
 
 export default function LoginLayout({ children }: { children: ReactNode }) {
-  return <AuthProvider>{children}</AuthProvider>;
+  return (
+    <AuthProvider>
+      <TelegramSdk>{children}</TelegramSdk>
+    </AuthProvider>
+  );
 }

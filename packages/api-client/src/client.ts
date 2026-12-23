@@ -49,6 +49,11 @@ import {
   telegramConnectionSchema,
   telegramConnectionTestSchema,
   telegramLinkRequestSchema,
+  telegramWebAppAuthRequestSchema,
+  telegramWebAppAuthResponseSchema,
+  doctorBotStatusSchema,
+  doctorBotLinkTokenResponseSchema,
+  doctorBotUnlinkResponseSchema,
   type AiStyleAnalyzeText,
   type AiStyleImportTelegram,
   type AiStylePatch,
@@ -103,6 +108,11 @@ import {
   type TelegramConnection,
   type TelegramConnectionTest,
   type TelegramLinkRequest,
+  type TelegramWebAppAuthRequest,
+  type TelegramWebAppAuthResponse,
+  type DoctorBotStatus,
+  type DoctorBotLinkTokenResponse,
+  type DoctorBotUnlinkResponse,
 } from "@shifoai/schemas";
 
 export interface FetchResponseLike {
@@ -133,13 +143,14 @@ export class ApiClient {
     baseUrl: string,
     private readonly fetchFn: FetchLike = globalThis.fetch as FetchLike,
     private readonly accessToken?: string | null,
+    private readonly credentials: "include" | "omit" | "same-origin" = "include",
   ) {
     this.baseUrl =
       baseUrl === "" ? "" : new URL(baseUrl).toString().replace(/\/$/, "");
   }
 
   withAccessToken(accessToken: string | null): ApiClient {
-    return new ApiClient(this.baseUrl, this.fetchFn, accessToken);
+    return new ApiClient(this.baseUrl, this.fetchFn, accessToken, this.credentials);
   }
 
   async getHealth(): Promise<HealthResponse> {
@@ -161,6 +172,16 @@ export class ApiClient {
 
   async me(): Promise<AuthMeResponse> {
     return this.request("GET", "/api/v1/auth/me", authMeResponseSchema);
+  }
+
+  async telegramWebApp(body: TelegramWebAppAuthRequest): Promise<TelegramWebAppAuthResponse> {
+    const payload = telegramWebAppAuthRequestSchema.parse(body);
+    return this.request(
+      "POST",
+      "/api/v1/auth/telegram-webapp",
+      telegramWebAppAuthResponseSchema,
+      payload,
+    );
   }
 
   async getClinicSettings(): Promise<ClinicSettings> {
@@ -394,6 +415,26 @@ export class ApiClient {
     return this.request("GET", "/api/v1/settings/ai-usage", aiUsageSummarySchema);
   }
 
+  async getDoctorBotStatus(): Promise<DoctorBotStatus> {
+    return this.request("GET", "/api/v1/notifications/doctor-bot/status", doctorBotStatusSchema);
+  }
+
+  async createDoctorBotLinkToken(): Promise<DoctorBotLinkTokenResponse> {
+    return this.request(
+      "POST",
+      "/api/v1/notifications/doctor-bot/link-token",
+      doctorBotLinkTokenResponseSchema,
+    );
+  }
+
+  async testDoctorBot(): Promise<NotificationTestResponse> {
+    return this.request("POST", "/api/v1/notifications/doctor-bot/test", notificationTestResponseSchema);
+  }
+
+  async unlinkDoctorBot(): Promise<DoctorBotUnlinkResponse> {
+    return this.request("DELETE", "/api/v1/notifications/doctor-bot", doctorBotUnlinkResponseSchema);
+  }
+
   async getAiStyleSettings(): Promise<AiStyleSettings> {
     return this.request("GET", "/api/v1/settings/ai-style", aiStyleSettingsSchema);
   }
@@ -492,7 +533,7 @@ export class ApiClient {
     const response = await this.fetchFn(`${this.baseUrl}${path}`, {
       method,
       headers,
-      credentials: "include",
+      credentials: this.credentials,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!response.ok) {

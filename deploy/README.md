@@ -44,8 +44,10 @@ Health:
 ## Doctor bot
 
 1. Create a Telegram bot → put token in `DOCTOR_BOT_TOKEN`
-2. Message the bot, read `chat_id`, save in **Sozlamalar → Bildirishnomalar va AI**
-3. Toggle `Yangi qabul` / `Shifokorga uzatish` / `103` and use **Test xabar yuborish**
+2. Set `DOCTOR_BOT_WEBHOOK_SECRET` and optional `DOCTOR_BOT_USERNAME`
+3. Point the bot webhook to `https://$SHIFO_DOMAIN/webhooks/doctor-telegram` with that secret token
+4. Set the Mini App / Menu Button URL to `https://$SHIFO_DOMAIN/`
+5. In **Sozlamalar → Bildirishnomalar**, use **Telegram botni ulash**, then **Test xabar yuborish**
 
 Worker consumes BullMQ queue `doctor-notifications` with exponential backoff. Missing token/chat id marks deliveries `SKIPPED` (no crash).
 

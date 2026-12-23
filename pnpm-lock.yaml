@@ -214,6 +214,10 @@ importers:
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
   packages/ai:
+    dependencies:
+      '@shifoai/db':
+        specifier: workspace:*
+        version: link:../db
     devDependencies:
       '@shifoai/config':
         specifier: workspace:*

@@ -744,6 +744,57 @@ textarea {
   display: none;
 }
 
+.shifo-app-telegram {
+  grid-template-columns: 1fr;
+  padding-top: env(safe-area-inset-top);
+}
+
+.shifo-app-telegram .shifo-sidebar {
+  display: none;
+}
+
+.shifo-app-telegram .shifo-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  min-height: 84px;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+
+.shifo-app-telegram .shifo-bottom-nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 56px;
+  min-width: 48px;
+  border-radius: var(--radius);
+  color: var(--muted-foreground);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.shifo-app-telegram .shifo-bottom-nav a[aria-current="page"] {
+  color: var(--primary);
+  background: var(--primary-tint);
+  font-weight: 600;
+}
+
+.shifo-app-telegram .shifo-content {
+  padding: 16px 16px calc(110px + env(safe-area-inset-bottom));
+}
+
 .shifo-mobile-only {
   display: none;
 }
