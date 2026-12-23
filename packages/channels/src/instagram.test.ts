@@ -3,6 +3,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   buildInstagramAuthorizeUrl,
   buildInstagramUnifiedAuthorizeUrl,
+  checkInstagramAccount,
+  checkInstagramConversations,
+  debugInstagramAccessToken,
+  diagnoseInstagramConnection,
   exchangeInstagramUnifiedAuthCode,
   instagramTokenExpiresAt,
   instagramTokenNeedsRefresh,
@@ -680,4 +684,204 @@ it("keeps Instagram Login DMs on graph.instagram.com when config id is unset", a
       text: "Salom",
     }),
   ).resolves.toEqual({ externalMessageId: "mid_out" });
+});
+
+it("throws sanitized Instagram send errors with Meta status and codes", async () => {
+  const fetchFn = vi.fn(async () => ({
+    ok: false,
+    status: 400,
+    json: async () => ({
+      error: {
+        message: "Invalid OAuth access token suat-token",
+        code: 190,
+        error_subcode: 463,
+      },
+    }),
+  }));
+  await expect(
+    sendInstagramTextMessage(fetchFn as unknown as typeof fetch, {
+      accessToken: "suat-token",
+      recipientId: "patient_1",
+      text: "Salom maxfiy xabar",
+      igAccountId: "ig-account-1",
+    }),
+  ).rejects.toThrow(/status=400 code=190 subcode=463/);
+  await expect(
+    sendInstagramTextMessage(fetchFn as unknown as typeof fetch, {
+      accessToken: "suat-token",
+      recipientId: "patient_1",
+      text: "Salom maxfiy xabar",
+      igAccountId: "ig-account-1",
+    }),
+  ).rejects.not.toThrow(/suat-token|Salom maxfiy xabar|patient_1/);
+});
+
+it("returns sanitized debug_token diagnostics without secrets or target ids", async () => {
+  const fetchFn = vi.fn(async (input: URL | string) => {
+    const url = new URL(String(input));
+    expect(url.origin + url.pathname).toBe("https://graph.facebook.com/v21.0/debug_token");
+    expect(url.searchParams.get("input_token")).toBe("suat-token");
+    expect(url.searchParams.get("access_token")).toBe("app-id-test|app-secret-test");
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: {
+          is_valid: true,
+          type: "USER",
+          scopes: ["instagram_manage_messages"],
+          granular_scopes: [
+            { scope: "instagram_manage_messages", target_ids: ["ig-account-1", "ig-account-2"] },
+          ],
+          expires_at: 0,
+          data_access_expires_at: 1_800_000_000,
+          user_id: "should-not-leak",
+        },
+      }),
+    };
+  });
+  const result = await debugInstagramAccessToken(
+    fetchFn as unknown as typeof fetch,
+    { accessToken: "suat-token", appId: "app-id-test", appSecret: "app-secret-test" },
+    { INSTAGRAM_GRAPH_VERSION: "v21.0" },
+  );
+  expect(result).toEqual({
+    ok: true,
+    isValid: true,
+    type: "USER",
+    scopes: ["instagram_manage_messages"],
+    granularScopes: [{ scope: "instagram_manage_messages", targetIdsCount: 2 }],
+    expiresAt: null,
+    dataAccessExpiresAt: "2027-01-15T08:00:00.000Z",
+    error: null,
+  });
+  expect(JSON.stringify(result)).not.toContain("suat-token");
+  expect(JSON.stringify(result)).not.toContain("app-secret-test");
+  expect(JSON.stringify(result)).not.toContain("ig-account-1");
+  expect(JSON.stringify(result)).not.toContain("should-not-leak");
+});
+
+it("returns exact Meta conversations errors without message text or participants", async () => {
+  const fetchFn = vi.fn(async (input: URL | string, init?: RequestInit) => {
+    expect(String(input)).toBe(
+      "https://graph.facebook.com/v21.0/ig-account-1/conversations?platform=instagram&fields=id%2Cupdated_time&limit=5",
+    );
+    expect(init?.headers).toMatchObject({ authorization: "Bearer suat-token" });
+    return {
+      ok: false,
+      status: 400,
+      json: async () => ({
+        error: {
+          message: "Unsupported get request for suat-token",
+          code: 100,
+          error_subcode: 33,
+        },
+        data: [{ id: "conv_1", snippet: "Bemor xabari", participants: { data: [{ username: "bemor" }] } }],
+      }),
+    };
+  });
+  const result = await checkInstagramConversations(
+    fetchFn as unknown as typeof fetch,
+    { accessToken: "suat-token", igAccountId: "ig-account-1" },
+    { INSTAGRAM_GRAPH_VERSION: "v21.0" },
+  );
+  expect(result).toEqual({
+    ok: false,
+    count: null,
+    latestUpdatedTime: null,
+    error: {
+      code: 100,
+      error_subcode: 33,
+      message: "Unsupported get request for [redacted]",
+    },
+  });
+  expect(JSON.stringify(result)).not.toContain("Bemor xabari");
+  expect(JSON.stringify(result)).not.toContain("bemor");
+  expect(JSON.stringify(result)).not.toContain("suat-token");
+});
+
+it("counts Instagram conversations and keeps only the latest updated_time", async () => {
+  const fetchFn = vi.fn(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      data: [
+        { id: "conv_1", updated_time: "2026-12-20T10:00:00+0000" },
+        { id: "conv_2", updated_time: "2026-12-22T08:30:00+0000" },
+      ],
+    }),
+  }));
+  await expect(
+    checkInstagramConversations(
+      fetchFn as unknown as typeof fetch,
+      { accessToken: "suat-token", igAccountId: "ig-account-1" },
+      { INSTAGRAM_GRAPH_VERSION: "v21.0" },
+    ),
+  ).resolves.toEqual({
+    ok: true,
+    count: 2,
+    latestUpdatedTime: "2026-12-22T08:30:00.000Z",
+    error: null,
+  });
+});
+
+it("returns Instagram account_type without username or name", async () => {
+  const fetchFn = vi.fn(async (input: URL | string, init?: RequestInit) => {
+    expect(String(input)).toBe(
+      "https://graph.facebook.com/v21.0/ig-account-1?fields=id%2Cusername%2Cname%2Caccount_type",
+    );
+    expect(init?.headers).toMatchObject({ authorization: "Bearer suat-token" });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: "ig-account-1",
+        username: "clinic_ig",
+        name: "Clinic IG",
+        account_type: "BUSINESS",
+      }),
+    };
+  });
+  const result = await checkInstagramAccount(
+    fetchFn as unknown as typeof fetch,
+    { accessToken: "suat-token", igAccountId: "ig-account-1" },
+    { INSTAGRAM_GRAPH_VERSION: "v21.0" },
+  );
+  expect(result).toEqual({ ok: true, accountType: "BUSINESS", error: null });
+  expect(JSON.stringify(result)).not.toContain("clinic_ig");
+  expect(JSON.stringify(result)).not.toContain("Clinic IG");
+});
+
+it("keeps remaining Instagram diagnostics when one Graph check throws", async () => {
+  const fetchFn = vi.fn(async (input: URL | string) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/debug_token")) {
+      throw new Error("debug_token boom");
+    }
+    if (url.pathname.endsWith("/conversations")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [{ id: "conv_1", updated_time: "2026-12-22T08:30:00+0000" }] }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "ig-account-1", account_type: "MEDIA_CREATOR" }),
+    };
+  });
+  const result = await diagnoseInstagramConnection(
+    fetchFn as unknown as typeof fetch,
+    {
+      accessToken: "suat-token",
+      igAccountId: "ig-account-1",
+      appId: "app-id-test",
+      appSecret: "app-secret-test",
+    },
+    { INSTAGRAM_GRAPH_VERSION: "v21.0" },
+  );
+  expect(result.tokenDebug.ok).toBe(false);
+  expect(result.conversationsCheck).toMatchObject({ ok: true, count: 1 });
+  expect(result.accountCheck).toEqual({ ok: true, accountType: "MEDIA_CREATOR", error: null });
 });

@@ -1,7 +1,10 @@
 import { expect, it } from "vitest";
 import {
+  instagramAccountCheckSummary,
   instagramConnectSuccessMessage,
+  instagramConversationsCheckSummary,
   instagramOAuthErrorMessage,
+  instagramTokenDebugSummary,
   instagramWebhookLabel,
   instagramWebhookTestMessage,
 } from "./instagram-status.js";
@@ -23,4 +26,30 @@ it("labels Instagram webhook subscription status in Uzbek", () => {
   expect(instagramWebhookLabel(false)).toBe("Faol emas");
   expect(instagramWebhookTestMessage(true)).toMatch(/faol/);
   expect(instagramWebhookTestMessage(false)).toMatch(/faol emas/);
+});
+
+it("summarizes sanitized Instagram diagnostics in Uzbek", () => {
+  expect(
+    instagramTokenDebugSummary({
+      ok: true,
+      isValid: true,
+      type: "USER",
+      scopes: ["instagram_manage_messages"],
+      granularScopes: [{ scope: "instagram_manage_messages", targetIdsCount: 1 }],
+      expiresAt: null,
+      dataAccessExpiresAt: null,
+      error: null,
+    }),
+  ).toMatch(/Token yaroqli/);
+  expect(
+    instagramConversationsCheckSummary({
+      ok: false,
+      count: null,
+      latestUpdatedTime: null,
+      error: { code: 190, error_subcode: 463, message: "Session has expired" },
+    }),
+  ).toContain("code 190");
+  expect(
+    instagramAccountCheckSummary({ ok: true, accountType: "BUSINESS", error: null }),
+  ).toBe("Hisob turi: BUSINESS.");
 });
