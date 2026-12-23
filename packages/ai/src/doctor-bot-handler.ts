@@ -188,6 +188,7 @@ async function handleLinkStart(params: {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    console.error("[doctor-bot] link start failed:", message);
     const taken = message.includes("telegram_user_already_linked");
     await sendDoctorTelegramMessage({
       token: params.token,

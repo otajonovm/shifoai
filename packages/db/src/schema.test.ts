@@ -130,6 +130,26 @@ it("documents RLS and the shifo_admin role", () => {
     "GRANT EXECUTE ON FUNCTION telegram_lookup_connect_token(text) TO shifo_app",
   );
   expect(lookup).not.toContain("BYPASSRLS");
+  const doctorBotMigration = readPackageFile(
+    "prisma/migrations/20261223150000_doctor_bot_miniapp/migration.sql",
+  );
+  expect(doctorBotMigration).toContain("CREATE OR REPLACE FUNCTION consume_tg_link_token");
+  const consumeFix = readPackageFile(
+    "prisma/migrations/20261223160000_fix_consume_tg_link_token/migration.sql",
+  );
+  expect(consumeFix).toContain("CREATE OR REPLACE FUNCTION consume_tg_link_token");
+  expect(consumeFix).toContain("telegram_link_tokens AS t");
+  expect(consumeFix).toContain("users AS u");
+  expect(consumeFix).toContain("clinics AS c");
+  expect(consumeFix).toContain("AND u.clinic_id = v_token.clinic_id");
+  expect(consumeFix).not.toMatch(/AND clinic_id = v_token\.clinic_id/);
+  expect(consumeFix).toContain(
+    "REVOKE ALL ON FUNCTION consume_tg_link_token(text, bigint, bigint) FROM PUBLIC",
+  );
+  expect(consumeFix).toContain(
+    "GRANT EXECUTE ON FUNCTION consume_tg_link_token(text, bigint, bigint) TO shifo_app",
+  );
+  expect(consumeFix).not.toContain("BYPASSRLS");
   expect(modelBlock(schema, "Conversation")).toMatch(/status\s+ConversationStatus/);
   expect(modelBlock(schema, "Message")).toMatch(/senderType\s+MessageSenderType/);
 });
