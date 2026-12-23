@@ -13,9 +13,11 @@ import {
   estimateCostUsd,
   evaluateAiGuard,
   maskPii,
+  normalizeAiBookingPhone,
   parseStyleProfile,
   preferLanguage,
   runToolCallingLoop,
+  sanitizePatientReply,
   startOfClinicDayUtc,
   unmaskPii,
   type AiProvider,
@@ -133,15 +135,6 @@ function mapMessage(row: {
     metadata: (row.metadata as Record<string, unknown>) ?? {},
     createdAt: row.createdAt.toISOString(),
   };
-}
-
-function normalizeUzPhone(raw: string): string {
-  const digits = raw.replace(/[^\d+]/g, "");
-  if (digits.startsWith("+998") && digits.length === 13) return digits;
-  if (digits.startsWith("998") && digits.length === 12) return `+${digits}`;
-  if (digits.startsWith("0") && digits.length === 10) return `+998${digits.slice(1)}`;
-  if (/^\d{9}$/.test(digits)) return `+998${digits}`;
-  return digits.startsWith("+") ? digits : `+${digits}`;
 }
 
 function unmaskToolCall(call: AiToolCall, tokens: Record<string, string>): AiToolCall {
@@ -553,9 +546,23 @@ export class ConversationsService {
       messageId: string;
       text: string;
       displayName?: string | null;
+      messages?: Array<{ messageId: string; text: string }>;
     },
   ): Promise<{ accepted: true; duplicate?: boolean }> {
     return this.ingestInstagramInbound(clinicId, event);
+  }
+
+  private instagramInboundParts(event: {
+    messageId: string;
+    text: string;
+    messages?: Array<{ messageId: string; text: string }>;
+  }): Array<{ messageId: string; text: string }> {
+    if (event.messages?.length) {
+      return event.messages
+        .map((part) => ({ messageId: part.messageId, text: part.text.trim() }))
+        .filter((part) => part.messageId && part.text);
+    }
+    return [{ messageId: event.messageId, text: event.text }];
   }
 
   private async ingestInstagramInbound(
@@ -565,14 +572,32 @@ export class ConversationsService {
       messageId: string;
       text: string;
       displayName?: string | null;
+      messages?: Array<{ messageId: string; text: string }>;
     },
   ): Promise<{ accepted: true; duplicate?: boolean }> {
     const skipAutomation = !(await this.instagram?.allowsAutomation(clinicId));
+    const inboundParts = this.instagramInboundParts(event);
     const prepared = await withClinic(this.prisma, clinicId, async (tx) => {
-      const existing = await tx.message.findFirst({
-        where: { clinicId, externalMessageId: event.messageId },
+      const existing = await tx.message.findMany({
+        where: {
+          clinicId,
+          externalMessageId: { in: inboundParts.map((part) => part.messageId) },
+        },
+        select: { conversationId: true, externalMessageId: true },
       });
-      if (existing) return { duplicate: true as const, conversationId: existing.conversationId };
+      const seen = new Set(
+        existing
+          .map((row) => row.externalMessageId)
+          .filter((id): id is string => Boolean(id)),
+      );
+      const fresh = inboundParts.filter((part) => !seen.has(part.messageId));
+      if (!fresh.length) {
+        return {
+          duplicate: true as const,
+          conversationId: existing[0]?.conversationId ?? "",
+          fresh,
+        };
+      }
 
       const displayName = event.displayName?.trim() || "Instagram bemor";
       let patient = await tx.patient.findFirst({
@@ -613,21 +638,69 @@ export class ConversationsService {
           data: { patientId: patient.id },
         });
       }
-      return { duplicate: false as const, conversationId: conversation.id };
+      return { duplicate: false as const, conversationId: conversation.id, fresh };
     });
 
     if (prepared.duplicate) return { accepted: true, duplicate: true };
 
+    const combinedText = prepared.fresh.map((part) => part.text).join("\n");
+    const lastFresh = prepared.fresh[prepared.fresh.length - 1];
+    if (!lastFresh) return { accepted: true, duplicate: true };
+
+    if (prepared.fresh.length > 1) {
+      await this.persistInstagramInboundParts({
+        clinicId,
+        conversationId: prepared.conversationId,
+        parts: prepared.fresh,
+        displayName: event.displayName?.trim() || "Instagram bemor",
+      });
+    }
+
     await this.ingestPatientText({
       clinicId,
       conversationId: prepared.conversationId,
-      text: event.text,
-      externalMessageId: event.messageId,
+      text: combinedText,
+      externalMessageId: lastFresh.messageId,
       externalUserName: event.displayName?.trim() || "Instagram bemor",
       channel: "instagram",
       skipAutomation,
+      inboundAlreadyPersisted: prepared.fresh.length > 1,
     });
     return { accepted: true };
+  }
+
+  private async persistInstagramInboundParts(params: {
+    clinicId: string;
+    conversationId: string;
+    parts: Array<{ messageId: string; text: string }>;
+    displayName: string;
+  }): Promise<void> {
+    await withClinic(this.prisma, params.clinicId, async (tx) => {
+      const now = new Date();
+      for (const part of params.parts) {
+        const emergency = detectEmergency(part.text);
+        await tx.message.create({
+          data: {
+            clinicId: params.clinicId,
+            conversationId: params.conversationId,
+            direction: "inbound",
+            senderType: "patient",
+            body: part.text,
+            externalMessageId: part.messageId,
+            metadata: emergency.isEmergency ? { emergency: true, reason: emergency.reason } : {},
+          },
+        });
+      }
+      await tx.conversation.update({
+        where: { id: params.conversationId },
+        data: {
+          lastPatientMessageAt: now,
+          lastMessageAt: now,
+          unreadCount: { increment: params.parts.length },
+          externalUserName: params.displayName,
+        },
+      });
+    });
   }
 
   private async ingestInstagramEcho(
@@ -848,6 +921,7 @@ export class ConversationsService {
     businessConnectionId?: string | null;
     actorId?: string;
     skipAutomation?: boolean;
+    inboundAlreadyPersisted?: boolean;
   }): Promise<void> {
     const saved = await withClinic(this.prisma, params.clinicId, async (tx) => {
       const conversation = await tx.conversation.findFirst({
@@ -856,7 +930,7 @@ export class ConversationsService {
       });
       if (!conversation) throw new NotFoundException();
 
-      if (params.externalMessageId) {
+      if (!params.inboundAlreadyPersisted && params.externalMessageId) {
         const dup = await tx.message.findFirst({
           where: { clinicId: params.clinicId, externalMessageId: params.externalMessageId },
         });
@@ -865,29 +939,31 @@ export class ConversationsService {
 
       const now = new Date();
       const emergency = detectEmergency(params.text);
-      await tx.message.create({
-        data: {
-          clinicId: params.clinicId,
-          conversationId: conversation.id,
-          direction: "inbound",
-          senderType: "patient",
-          body: params.text,
-          externalMessageId: params.externalMessageId ?? null,
-          metadata: emergency.isEmergency ? { emergency: true, reason: emergency.reason } : {},
-        },
-      });
+      if (!params.inboundAlreadyPersisted) {
+        await tx.message.create({
+          data: {
+            clinicId: params.clinicId,
+            conversationId: conversation.id,
+            direction: "inbound",
+            senderType: "patient",
+            body: params.text,
+            externalMessageId: params.externalMessageId ?? null,
+            metadata: emergency.isEmergency ? { emergency: true, reason: emergency.reason } : {},
+          },
+        });
 
-      await tx.conversation.update({
-        where: { id: conversation.id },
-        data: {
-          lastPatientMessageAt: now,
-          lastMessageAt: now,
-          unreadCount: { increment: 1 },
-          externalUserName: params.externalUserName ?? conversation.externalUserName,
-          externalBusinessConnectionId:
-            params.businessConnectionId ?? conversation.externalBusinessConnectionId,
-        },
-      });
+        await tx.conversation.update({
+          where: { id: conversation.id },
+          data: {
+            lastPatientMessageAt: now,
+            lastMessageAt: now,
+            unreadCount: { increment: 1 },
+            externalUserName: params.externalUserName ?? conversation.externalUserName,
+            externalBusinessConnectionId:
+              params.businessConnectionId ?? conversation.externalBusinessConnectionId,
+          },
+        });
+      }
 
       return {
         conversation,
@@ -1132,6 +1208,8 @@ export class ConversationsService {
       outcome.handoffReason = "AI xatosi";
     }
 
+    replyText = sanitizePatientReply(replyText);
+
     const latencyMs = Date.now() - startedAt;
     const totalTokens = promptTokens + completionTokens;
     const estimatedCostUsd = estimateCostUsd({
@@ -1336,7 +1414,6 @@ export class ConversationsService {
     if (call.name === "book_appointment") {
       const patientName = String(call.arguments["patientName"] ?? "").trim();
       const phoneRaw = String(call.arguments["phone"] ?? "").trim();
-      const phone = normalizeUzPhone(phoneRaw);
       const serviceId = String(call.arguments["serviceId"] ?? "");
       const startsAt = String(call.arguments["startsAt"] ?? "");
       if (
@@ -1344,7 +1421,6 @@ export class ConversationsService {
         patientName.startsWith("[") ||
         !phoneRaw ||
         phoneRaw.startsWith("[") ||
-        !phone ||
         !serviceId ||
         !startsAt
       ) {
@@ -1355,6 +1431,12 @@ export class ConversationsService {
           },
         };
       }
+
+      const parsedPhone = normalizeAiBookingPhone(phoneRaw);
+      if (!parsedPhone.ok) {
+        return { response: { ok: false, error: parsedPhone.error } };
+      }
+      const phone = parsedPhone.phone;
 
       const patient = await withClinic(this.prisma, clinicId, async (tx) => {
         let row = await tx.patient.findFirst({

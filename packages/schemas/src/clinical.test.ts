@@ -36,6 +36,37 @@ it("allows the same phoneE164 on two patient records for a family", () => {
   expect(mother.phoneE164).toBe(child.phoneE164);
 });
 
+it("reads stored patient phones that are not +998 E.164 without throwing", () => {
+  const listed = patientSchema.parse({
+    id: "p1",
+    clinicId: "c1",
+    branchId: null,
+    fullName: "Instagram bemor",
+    phoneE164: "3773723773",
+    birthYear: null,
+    gender: null,
+    allergies: null,
+    medicalNotes: null,
+    familyRelation: "O'zi",
+    mergedIntoId: null,
+    mergedAt: null,
+    notesCount: 0,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  });
+  expect(listed.phoneE164).toBe("3773723773");
+  expect(patientSchema.parse({ ...listed, phoneE164: null }).phoneE164).toBeNull();
+});
+
+it("still rejects non-+998 phones on manual patient create", () => {
+  expect(() =>
+    patientCreateSchema.parse({
+      fullName: "Aziza",
+      phoneE164: "3773723773",
+    }),
+  ).toThrow();
+});
+
 it("requires allowFamilyDuplicate default false on create", () => {
   const created = patientCreateSchema.parse({
     fullName: "Aziza",

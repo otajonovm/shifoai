@@ -3,6 +3,8 @@ import type { InstagramPolledMessage } from "@shifoai/channels";
 import {
   InstagramConversationPoller,
   MemoryInstagramPollStore,
+  coalesceConsecutiveInstagramPollMessages,
+  combineInstagramPollTexts,
   instagramPollEnabled,
   instagramPollIntervalMs,
   type InstagramConversationPollerDeps,
@@ -135,6 +137,7 @@ it("skips self and echo messages from the connected Instagram account", async ()
     messageId: "mid_in",
     text: "Salom",
     displayName: "bemor_1",
+    messages: [{ messageId: "mid_in", text: "Salom" }],
   });
 });
 
@@ -177,14 +180,12 @@ it("yields polling when lastWebhookAt is within the last 5 minutes", async () =>
   expect(ingest).not.toHaveBeenCalled();
 });
 
-it("processes unseen messages oldest first and passes the Meta mid through", async () => {
+it("processes unseen messages oldest first and coalesces consecutive same-sender texts", async () => {
   const store = new MemoryInstagramPollStore();
   await store.setWatermark(CLINIC_ID, new Date("2026-12-23T11:59:00.000Z"));
-  const seen: string[] = [];
-  const ingest = vi.fn<InstagramConversationPollerDeps["ingest"]>(async (_clinicId, event) => {
-    seen.push(event.messageId);
-    return { accepted: true as const };
-  });
+  const ingest = vi.fn<InstagramConversationPollerDeps["ingest"]>(async () => ({
+    accepted: true as const,
+  }));
   const { poller } = createPoller({
     store,
     ingest,
@@ -204,7 +205,77 @@ it("processes unseen messages oldest first and passes the Meta mid through", asy
   });
 
   await expect(poller.pollOnce()).resolves.toEqual({ skipped: false, processedCount: 2 });
-  expect(seen).toEqual(["mid_earlier", "mid_later"]);
+  expect(ingest).toHaveBeenCalledTimes(1);
+  expect(ingest).toHaveBeenCalledWith(CLINIC_ID, {
+    senderId: "patient_1",
+    messageId: "mid_later",
+    text: "Birinchi\nIkkinchi",
+    displayName: "bemor_1",
+    messages: [
+      { messageId: "mid_earlier", text: "Birinchi" },
+      { messageId: "mid_later", text: "Ikkinchi" },
+    ],
+  });
+});
+
+it("coalesces consecutive messages from the same sender into one ingest turn", async () => {
+  const store = new MemoryInstagramPollStore();
+  await store.setWatermark(CLINIC_ID, new Date("2026-12-23T11:59:00.000Z"));
+  const ingest = vi.fn<InstagramConversationPollerDeps["ingest"]>(async () => ({
+    accepted: true as const,
+  }));
+  const { poller } = createPoller({
+    store,
+    ingest,
+    now: new Date("2026-12-23T12:00:20.000Z"),
+    messages: [
+      message({
+        id: "mid_link",
+        createdTime: new Date("2026-12-23T12:00:08.000Z"),
+        text: "Send me the link",
+      }),
+      message({
+        id: "mid_salom",
+        createdTime: new Date("2026-12-23T12:00:10.000Z"),
+        text: "salom",
+      }),
+      message({
+        id: "mid_other",
+        fromId: "patient_2",
+        fromUsername: "bemor_2",
+        createdTime: new Date("2026-12-23T12:00:11.000Z"),
+        text: "Narxi qancha?",
+      }),
+    ],
+  });
+
+  await expect(poller.pollOnce()).resolves.toEqual({ skipped: false, processedCount: 3 });
+  expect(ingest).toHaveBeenCalledTimes(2);
+  expect(ingest).toHaveBeenNthCalledWith(1, CLINIC_ID, {
+    senderId: "patient_1",
+    messageId: "mid_salom",
+    text: "Send me the link\nsalom",
+    displayName: "bemor_1",
+    messages: [
+      { messageId: "mid_link", text: "Send me the link" },
+      { messageId: "mid_salom", text: "salom" },
+    ],
+  });
+  expect(ingest).toHaveBeenNthCalledWith(
+    2,
+    CLINIC_ID,
+    expect.objectContaining({ senderId: "patient_2", text: "Narxi qancha?" }),
+  );
+});
+
+it("groups consecutive poll messages by sender without mixing chats", () => {
+  const groups = coalesceConsecutiveInstagramPollMessages([
+    message({ id: "a", text: "Send me the link" }),
+    message({ id: "b", text: "salom" }),
+    message({ id: "c", fromId: "patient_2", text: "hello" }),
+  ]);
+  expect(groups).toHaveLength(2);
+  expect(combineInstagramPollTexts(groups[0]?.messages ?? [])).toBe("Send me the link\nsalom");
 });
 
 it("skips messages older than the watermark, connection time, or 10-minute floor", async () => {

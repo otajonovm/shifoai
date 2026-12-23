@@ -30,6 +30,12 @@ export {
   type PiiMaskResult,
 } from "./mask.js";
 export {
+  INVALID_BOOKING_PHONE_ERROR,
+  normalizeAiBookingPhone,
+  stripPhoneFormatting,
+  type AiBookingPhoneResult,
+} from "./phone.js";
+export {
   analyzeDoctorStyle,
   formatStyleProfileForPrompt,
   heuristicAnalyzeStyle,
@@ -67,6 +73,7 @@ export {
   MAX_TOOL_ROUNDS,
   runToolCallingLoop,
   sanitizePatientReply,
+  stripChatMarkdown,
   type ToolFunctionResponse,
   type ToolLoopResult,
 } from "./conversation-loop.js";

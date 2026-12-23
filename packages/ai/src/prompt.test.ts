@@ -54,6 +54,10 @@ describe("clinic clock + administrator prompt", () => {
     expect(prompt).toContain("Toshkent, Chilonzor");
     expect(prompt).toMatch(/iliq/i);
     expect(prompt).toContain("xom JSON");
+    expect(prompt).toContain("Markdown ISHLATMANG");
+    expect(prompt).toContain("1–2 qisqa gap");
+    expect(prompt).toContain("boshqa vaqtga o'zingiz yozmang");
+    expect(prompt).toContain("+998 90 123 45 67");
   });
 
   it("injects an enabled style profile and keeps safety guardrails", () => {
