@@ -353,6 +353,38 @@ export class InstagramChannelService {
     return rows[0]?.clinic_id ?? null;
   }
 
+  async listPollTargets(): Promise<
+    Array<{
+      clinicId: string;
+      igAccountId: string;
+      lastWebhookAt: Date | null;
+      connectedAt: Date;
+      updatedAt: Date;
+    }>
+  > {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        clinic_id: string;
+        ig_account_id: string;
+        last_webhook_at: Date | null;
+        created_at: Date;
+        updated_at: Date;
+      }>
+    >`SELECT clinic_id, ig_account_id, last_webhook_at, created_at, updated_at FROM instagram_list_poll_targets()`;
+    return rows.flatMap((row) => {
+      if (!row.clinic_id || !row.ig_account_id) return [];
+      return [
+        {
+          clinicId: row.clinic_id,
+          igAccountId: row.ig_account_id,
+          lastWebhookAt: row.last_webhook_at,
+          connectedAt: row.created_at,
+          updatedAt: row.updated_at,
+        },
+      ];
+    });
+  }
+
   async markWebhook(clinicId: string): Promise<void> {
     await withClinic(this.prisma, clinicId, async (tx) => {
       await tx.instagramConnection.updateMany({

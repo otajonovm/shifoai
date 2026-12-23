@@ -7,11 +7,12 @@ import { ChannelsModule } from "../channels/channels.module.js";
 import { NotificationsModule } from "../notifications/notifications.module.js";
 import { ConversationsController } from "./conversations.controller.js";
 import { ConversationsService } from "./conversations.service.js";
+import { InstagramPollService } from "./instagram-poll.service.js";
 
 @Module({
   imports: [AuthModule, AiModule, AiStyleModule, AppointmentsModule, ChannelsModule, NotificationsModule],
   controllers: [ConversationsController],
-  providers: [ConversationsService],
+  providers: [ConversationsService, InstagramPollService],
   exports: [ConversationsService],
 })
 export class ConversationsModule {}

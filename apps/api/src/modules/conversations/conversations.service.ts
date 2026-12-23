@@ -546,12 +546,25 @@ export class ConversationsService {
     return duplicate ? { accepted: true, duplicate: true } : { accepted: true };
   }
 
+  async handleInstagramInboundMessage(
+    clinicId: string,
+    event: {
+      senderId: string;
+      messageId: string;
+      text: string;
+      displayName?: string | null;
+    },
+  ): Promise<{ accepted: true; duplicate?: boolean }> {
+    return this.ingestInstagramInbound(clinicId, event);
+  }
+
   private async ingestInstagramInbound(
     clinicId: string,
     event: {
       senderId: string;
       messageId: string;
       text: string;
+      displayName?: string | null;
     },
   ): Promise<{ accepted: true; duplicate?: boolean }> {
     const skipAutomation = !(await this.instagram?.allowsAutomation(clinicId));
@@ -561,7 +574,7 @@ export class ConversationsService {
       });
       if (existing) return { duplicate: true as const, conversationId: existing.conversationId };
 
-      const displayName = "Instagram bemor";
+      const displayName = event.displayName?.trim() || "Instagram bemor";
       let patient = await tx.patient.findFirst({
         where: {
           clinicId,
@@ -610,7 +623,7 @@ export class ConversationsService {
       conversationId: prepared.conversationId,
       text: event.text,
       externalMessageId: event.messageId,
-      externalUserName: "Instagram bemor",
+      externalUserName: event.displayName?.trim() || "Instagram bemor",
       channel: "instagram",
       skipAutomation,
     });

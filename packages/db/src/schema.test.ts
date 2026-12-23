@@ -104,6 +104,15 @@ it("documents RLS and the shifo_admin role", () => {
     "GRANT EXECUTE ON FUNCTION instagram_lookup_account(text) TO shifo_app",
   );
   expect(instagramMigration).not.toContain("BYPASSRLS");
+  const pollTargets = readPackageFile(
+    "prisma/migrations/20261223130000_instagram_poll_targets/migration.sql",
+  );
+  expect(pollTargets).toContain("instagram_list_poll_targets");
+  expect(pollTargets).toContain("SECURITY DEFINER");
+  expect(pollTargets).toContain("GRANT EXECUTE ON FUNCTION instagram_list_poll_targets() TO shifo_app");
+  expect(pollTargets).toContain("c.access_token_enc IS NOT NULL");
+  expect(pollTargets).not.toContain("BYPASSRLS");
+  expect(pollTargets).not.toContain("SELECT c.access_token_enc");
   expect(modelBlock(schema, "ClinicStyleProfile")).toMatch(/profileJson\s+Json/);
   expect(modelBlock(schema, "ClinicStyleProfile")).toMatch(/enabled\s+Boolean/);
   const styleMigration = readPackageFile(

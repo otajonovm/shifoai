@@ -103,14 +103,6 @@ it("returns Instagram test diagnostics without tokens or conversation PII", asyn
         data: [{ id: "conv_1", updated_time: "2026-12-22T08:30:00+0000", snippet: "Bemor xabari" }],
       });
     }
-    if (url.searchParams.get("fields") === "id,username,name,account_type") {
-      return jsonResponse(true, {
-        id: "ig-account-1",
-        username: "clinic_ig",
-        name: "Clinic IG",
-        account_type: "BUSINESS",
-      });
-    }
     return jsonResponse(false, { error: { message: `unexpected ${url.pathname}` } });
   });
 
@@ -125,7 +117,7 @@ it("returns Instagram test diagnostics without tokens or conversation PII", asyn
     granularScopes: [{ scope: "instagram_manage_messages", targetIdsCount: 1 }],
   });
   expect(result.conversationsCheck).toMatchObject({ ok: true, count: 1 });
-  expect(result.accountCheck).toEqual({ ok: true, accountType: "BUSINESS", error: null });
+  expect(result.accountCheck).toEqual({ ok: true, accountType: null, error: null });
   const serialized = JSON.stringify(result);
   expect(serialized).not.toContain(TOKEN);
   expect(serialized).not.toContain("app-secret-test");
@@ -152,9 +144,6 @@ it("still returns the other diagnostics when conversations Graph API fails", asy
         error: { message: "Permissions error", code: 200, error_subcode: 2018218 },
       });
     }
-    if (url.searchParams.get("fields") === "id,username,name,account_type") {
-      return jsonResponse(true, { id: "ig-account-1", account_type: "BUSINESS" });
-    }
     return jsonResponse(false, { error: { message: `unexpected ${url.pathname}` } });
   });
 
@@ -162,7 +151,7 @@ it("still returns the other diagnostics when conversations Graph API fails", asy
   const result = await service.testConnection(CLINIC_ID);
   expect(result.ok).toBe(true);
   expect(result.tokenDebug?.ok).toBe(true);
-  expect(result.accountCheck?.accountType).toBe("BUSINESS");
+  expect(result.accountCheck).toEqual({ ok: true, accountType: null, error: null });
   expect(result.conversationsCheck).toEqual({
     ok: false,
     count: null,
