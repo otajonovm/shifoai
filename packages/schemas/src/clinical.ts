@@ -103,6 +103,7 @@ export {
   patientNoteSchema,
   patientSchema,
   patientUpdateSchema,
+  storedPhoneSchema,
   uzPhoneE164Schema,
 } from "./patients.js";
 export type {

@@ -38,12 +38,16 @@ export const geminiToolDeclarations = [
   },
   {
     name: "book_appointment",
-    description: "Create or link a patient and book an appointment.",
+    description:
+      "Create or link a patient and book an appointment. Call only after the patient confirmed the slot, or when their exact requested time is free. Never book a different time than the patient asked for without confirmation. Phone may be 9 local digits, 998..., or +998...; if the tool says the phone is invalid, do not retry with the same digits — politely ask the patient to double-check, for example +998 90 123 45 67.",
     parameters: {
       type: "object",
       properties: {
         patientName: { type: "string" },
-        phone: { type: "string", description: "Uzbek phone +998..." },
+        phone: {
+          type: "string",
+          description: "Patient phone. Uzbekistan: 901234567, 998901234567, or +998901234567.",
+        },
         serviceId: { type: "string" },
         startsAt: { type: "string", description: "ISO-8601 start time" },
       },

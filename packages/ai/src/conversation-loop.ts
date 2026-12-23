@@ -17,12 +17,24 @@ export interface ToolLoopResult {
   contents: LlmContentTurn[];
 }
 
-export function sanitizePatientReply(text: string): string {
+/** Strip Markdown that Instagram/plain-text DMs would show as raw punctuation. */
+export function stripChatMarkdown(text: string): string {
   return text
-    .replace(/Tool chaqiruvi bajarilmoqda\.?/gi, "")
-    .replace(/```json[\s\S]*?```/gi, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```/g, "").trim())
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "");
+}
+
+export function sanitizePatientReply(text: string): string {
+  return stripChatMarkdown(
+    text
+      .replace(/Tool chaqiruvi bajarilmoqda\.?/gi, "")
+      .replace(/```json[\s\S]*?```/gi, "")
+      .replace(/\n{3,}/g, "\n\n"),
+  ).trim();
 }
 
 function modelTurnFromCompletion(params: {

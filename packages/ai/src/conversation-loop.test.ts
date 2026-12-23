@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runToolCallingLoop } from "./conversation-loop.js";
+import { runToolCallingLoop, sanitizePatientReply, stripChatMarkdown } from "./conversation-loop.js";
 import type { AiProvider, LlmCompletion, LlmCompletionRequest, LlmContentTurn } from "./provider.js";
 
 function fakeProvider(
@@ -211,5 +211,16 @@ describe("runToolCallingLoop", () => {
     expect(provider.requests.at(-1)?.disableTools).toBe(true);
     expect(result.inputTokens).toBe(19);
     expect(result.outputTokens).toBe(15);
+  });
+});
+
+describe("plain-text reply sanitizer", () => {
+  it("strips Markdown wrappers while keeping punctuation and times", () => {
+    expect(stripChatMarkdown("*Konsultatsiya* 150 000 so'm.")).toBe("Konsultatsiya 150 000 so'm.");
+    expect(stripChatMarkdown("**Plomba** va __tozalash__")).toBe("Plomba va tozalash");
+    expect(stripChatMarkdown("# Xizmatlar\nErtaga 09:50 bo'sh.")).toBe("Xizmatlar\nErtaga 09:50 bo'sh.");
+    expect(sanitizePatientReply("Tool chaqiruvi bajarilmoqda.\n\n*Konsultatsiya*")).toBe(
+      "Konsultatsiya",
+    );
   });
 });

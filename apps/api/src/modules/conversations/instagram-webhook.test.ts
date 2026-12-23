@@ -18,6 +18,7 @@ function createService(options: {
     $executeRaw: async () => 0,
     message: {
       findFirst: async () => null,
+      findMany: async () => [],
       create: async ({
         data,
       }: {

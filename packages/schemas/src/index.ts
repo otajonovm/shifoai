@@ -95,6 +95,7 @@ export {
   patientSchema,
   patientUpdateSchema,
   slotConflictErrorSchema,
+  storedPhoneSchema,
   todayDashboardResponseSchema,
   uiStatusToDb,
   UI_STATUS_LABEL,

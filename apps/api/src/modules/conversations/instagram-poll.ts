@@ -45,6 +45,7 @@ export interface InstagramConversationPollerDeps {
       messageId: string;
       text: string;
       displayName?: string | null;
+      messages?: Array<{ messageId: string; text: string }>;
     },
   ) => Promise<InstagramPollIngestResult>;
   fetchConversations?: (input: {
@@ -66,6 +67,44 @@ export function instagramPollIntervalMs(env: NodeJS.ProcessEnv = process.env): n
   const parsed = Number(raw);
   if (!Number.isFinite(parsed)) return INSTAGRAM_POLL_DEFAULT_INTERVAL_MS;
   return Math.max(INSTAGRAM_POLL_MIN_INTERVAL_MS, Math.floor(parsed));
+}
+
+export interface InstagramPollInboundGroup {
+  senderId: string;
+  displayName: string | null;
+  messages: InstagramPolledMessage[];
+}
+
+/** Group consecutive unseen messages from the same sender into one AI turn. */
+export function coalesceConsecutiveInstagramPollMessages(
+  messages: readonly InstagramPolledMessage[],
+): InstagramPollInboundGroup[] {
+  const groups: InstagramPollInboundGroup[] = [];
+  for (const message of messages) {
+    const senderId = message.fromId;
+    if (!senderId) continue;
+    const last = groups.at(-1);
+    if (last && last.senderId === senderId) {
+      last.messages.push(message);
+      if (!last.displayName) last.displayName = instagramPollDisplayName(message);
+      continue;
+    }
+    groups.push({
+      senderId,
+      displayName: instagramPollDisplayName(message),
+      messages: [message],
+    });
+  }
+  return groups;
+}
+
+export function combineInstagramPollTexts(
+  messages: readonly { text: string }[],
+): string {
+  return messages
+    .map((message) => message.text.trim())
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function instagramPollDisplayName(message: InstagramPolledMessage): string | null {
@@ -232,18 +271,25 @@ export class InstagramConversationPoller {
 
       let processedCount = 0;
       let watermark = existingWatermark;
-      for (const message of unseen) {
-        const senderId = message.fromId;
-        if (!senderId) continue;
-        const result = await this.deps.ingest(target.clinicId, {
-          senderId,
+      for (const group of coalesceConsecutiveInstagramPollMessages(unseen)) {
+        const last = group.messages[group.messages.length - 1];
+        if (!last) continue;
+        const parts = group.messages.map((message) => ({
           messageId: message.id,
           text: message.text.trim(),
-          displayName: instagramPollDisplayName(message),
+        }));
+        const result = await this.deps.ingest(target.clinicId, {
+          senderId: group.senderId,
+          messageId: last.id,
+          text: combineInstagramPollTexts(group.messages),
+          displayName: group.displayName,
+          messages: parts,
         });
-        if (!result.duplicate) processedCount += 1;
-        if (message.createdTime.getTime() > watermark.getTime()) {
-          watermark = message.createdTime;
+        if (!result.duplicate) processedCount += group.messages.length;
+        for (const message of group.messages) {
+          if (message.createdTime.getTime() > watermark.getTime()) {
+            watermark = message.createdTime;
+          }
         }
       }
 
