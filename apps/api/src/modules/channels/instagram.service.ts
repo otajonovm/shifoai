@@ -9,6 +9,7 @@ import {
 import {
   buildInstagramAuthorizeUrl,
   buildInstagramUnifiedAuthorizeUrl,
+  diagnoseInstagramConnection,
   exchangeInstagramAuthCode,
   exchangeInstagramLongLivedToken,
   exchangeInstagramUnifiedAuthCode,
@@ -19,6 +20,7 @@ import {
   sendInstagramTextMessage,
   subscribeInstagramUnifiedWebhooks,
   subscribeInstagramWebhooks,
+  type InstagramConnectionDiagnostics,
   type InstagramGraphFailure,
   type InstagramSubscribedAppsResult,
   type InstagramWebhookSubscribeResult,
@@ -278,8 +280,8 @@ export class InstagramChannelService {
         message: "Instagram hali ulanmagan.",
       });
     }
+    const meta = readMetaAppConfig();
     try {
-      const meta = readMetaAppConfig();
       const profile = meta.unifiedLogin
         ? await resolveInstagramUnifiedAccount(this.fetchFn, {
             accessToken: token,
@@ -288,6 +290,7 @@ export class InstagramChannelService {
             preferredIgAccountId: status.igAccountId,
           })
         : await fetchInstagramProfile(this.fetchFn, token);
+      const diagnostics = await this.runDiagnostics(token, profile.igAccountId, meta);
       const subscription = await this.ensureWebhookSubscription(
         token,
         profile.igAccountId,
@@ -320,8 +323,10 @@ export class InstagramChannelService {
         webhookSubscribed: subscription.webhookSubscribed,
         subscribedApps: subscription.subscribedApps,
         subscriptionError: subscription.subscriptionError,
+        ...diagnostics,
       });
     } catch {
+      const diagnostics = await this.runDiagnostics(token, status.igAccountId, meta);
       await withClinic(this.prisma, clinicId, async (tx) => {
         await tx.instagramConnection.update({
           where: { clinicId },
@@ -335,6 +340,7 @@ export class InstagramChannelService {
         status: "error",
         message: "Instagram tokenini tekshirib bo'lmadi. Hisobni qayta ulang.",
         webhookSubscribed: status.webhookSubscribed,
+        ...diagnostics,
       });
     }
   }
@@ -473,8 +479,50 @@ export class InstagramChannelService {
       webhookSubscribed: input.webhookSubscribed ?? false,
       subscribedApps: input.subscribedApps ?? [],
       subscriptionError: input.subscriptionError ?? null,
+      tokenDebug: input.tokenDebug ?? null,
+      conversationsCheck: input.conversationsCheck ?? null,
+      accountCheck: input.accountCheck ?? null,
       ...input,
     };
+  }
+
+  private async runDiagnostics(
+    accessToken: string,
+    igAccountId: string | null,
+    meta: ReturnType<typeof readMetaAppConfig>,
+  ): Promise<InstagramConnectionDiagnostics> {
+    try {
+      return await diagnoseInstagramConnection(this.fetchFn, {
+        accessToken,
+        igAccountId,
+        appId: meta.appId,
+        appSecret: meta.appSecret,
+      });
+    } catch {
+      return {
+        tokenDebug: {
+          ok: false,
+          isValid: null,
+          type: null,
+          scopes: [],
+          granularScopes: [],
+          expiresAt: null,
+          dataAccessExpiresAt: null,
+          error: { code: null, error_subcode: null, message: "debug_token request failed" },
+        },
+        conversationsCheck: {
+          ok: false,
+          count: null,
+          latestUpdatedTime: null,
+          error: { code: null, error_subcode: null, message: "conversations request failed" },
+        },
+        accountCheck: {
+          ok: false,
+          accountType: null,
+          error: { code: null, error_subcode: null, message: "account request failed" },
+        },
+      };
+    }
   }
 
   private logSubscribedAppsFailure(failure: InstagramGraphFailure | undefined): void {

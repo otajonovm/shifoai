@@ -15,10 +15,36 @@ import {
   instagramOAuthErrorMessage,
   instagramStatusLabel,
   instagramStatusTone,
+  instagramTestDiagnosticLines,
   instagramWebhookLabel,
   instagramWebhookTestMessage,
   instagramWebhookTone,
 } from "../../../../lib/instagram-status";
+
+function InstagramTestDiagnostics({ result }: { result: InstagramConnectionTest }) {
+  const [tokenLine, conversationsLine, accountLine] = instagramTestDiagnosticLines(result);
+  return (
+    <div className="shifo-stack" style={{ marginTop: 12 }}>
+      <p className="shifo-muted">
+        Tekshiruv natijasi: {instagramWebhookTestMessage(result.webhookSubscribed)}
+      </p>
+      <dl className="shifo-tg-meta">
+        <div>
+          <dt>Token diagnostikasi</dt>
+          <dd>{tokenLine}</dd>
+        </div>
+        <div>
+          <dt>Conversations API</dt>
+          <dd>{conversationsLine}</dd>
+        </div>
+        <div>
+          <dt>Hisob turi</dt>
+          <dd>{accountLine}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
 
 export default function InstagramSettingsPage() {
   const { api, loading: authLoading, accessToken } = useAuth();
@@ -198,9 +224,7 @@ export default function InstagramSettingsPage() {
                 </div>
               </dl>
               {testResult ? (
-                <p className="shifo-muted">
-                  Tekshiruv natijasi: {instagramWebhookTestMessage(testResult.webhookSubscribed)}
-                </p>
+                <InstagramTestDiagnostics result={testResult} />
               ) : null}
               {connection.connected || connection.status === "error" ? (
                 <div className="shifo-tg-actions" style={{ marginTop: 12 }}>

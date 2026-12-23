@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import { expect, it, vi } from "vitest";
 import type { AiService } from "../ai/ai.service.js";
 import type { AppointmentsService } from "../appointments/appointments.service.js";
@@ -184,4 +185,64 @@ it("stores an Instagram echo as a doctor reply, pauses AI, and does not call the
   ]);
   expect(complete).not.toHaveBeenCalled();
   expect(conversationUpdates.some((row) => row.status === "handed_off")).toBe(true);
+});
+
+it("logs Instagram doctor reply send failures without the message body", async () => {
+  const warnSpy = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  const tx = {
+    $executeRaw: async () => 0,
+    conversation: {
+      findFirst: async () => ({
+        id: "conv_ig",
+        clinicId: "clinicreal1",
+        channel: "instagram",
+        externalChatId: "patient_1",
+        lastPatientMessageAt: new Date(),
+        handoffReason: null,
+        handoffAt: null,
+      }),
+      update: async () => ({}),
+    },
+    message: {
+      create: async ({ data }: { data: Record<string, unknown> }) => ({
+        id: "msg_1",
+        conversationId: "conv_ig",
+        direction: "outbound",
+        senderType: "doctor",
+        body: data["body"],
+        externalMessageId: null,
+        metadata: {},
+        createdAt: new Date(),
+      }),
+      update: async () => ({}),
+    },
+    auditLog: {
+      create: async () => ({}),
+    },
+  };
+  const prisma = {
+    $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
+  };
+  const service = new ConversationsService(
+    prisma as never,
+    { llm: { complete: vi.fn(), provider: "mock", model: "m" } } as unknown as AiService,
+    {} as AppointmentsService,
+    {} as NotificationsService,
+    {} as ChannelsService,
+    undefined,
+    {
+      sendText: async () => {
+        throw new Error("instagram_send_failed status=400 code=190 subcode=463 message=Session expired");
+      },
+    } as unknown as InstagramChannelService,
+  );
+
+  await service.reply("clinicreal1", "conv_ig", { body: "Salom maxfiy javob" }, "user_1");
+  const logged = JSON.stringify(warnSpy.mock.calls);
+  expect(logged).toContain("instagram_doctor_reply_send_failed");
+  expect(logged).toContain("status=400");
+  expect(logged).toContain("code=190");
+  expect(logged).not.toContain("Salom maxfiy javob");
+  expect(logged).not.toContain("patient_1");
+  warnSpy.mockRestore();
 });

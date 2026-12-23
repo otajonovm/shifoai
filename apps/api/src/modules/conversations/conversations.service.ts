@@ -2,6 +2,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from "@nestjs/common";
@@ -24,6 +25,7 @@ import {
 import {
   createTelegramBusinessAdapterFromEnv,
   parseInstagramWebhook,
+  sanitizeInstagramLogMessage,
   type ChannelAdapter,
   type InboundMessage,
 } from "@shifoai/channels";
@@ -171,6 +173,7 @@ function workingHoursBreaks(value: unknown): Array<{ start: string; end: string 
 
 @Injectable()
 export class ConversationsService {
+  private readonly logger = new Logger(ConversationsService.name);
   private readonly channel: ChannelAdapter;
   private readonly llm: AiProvider;
 
@@ -353,9 +356,22 @@ export class ConversationsService {
               where: { id: message.id },
               data: { externalMessageId: sent.externalMessageId },
             });
+          } else {
+            this.logger.warn(
+              JSON.stringify({
+                event: "instagram_doctor_reply_send_skipped",
+                clinicId,
+              }),
+            );
           }
-        } catch {
-          // Keep the local doctor message if Instagram send fails.
+        } catch (error) {
+          this.logger.warn(
+            JSON.stringify({
+              event: "instagram_doctor_reply_send_failed",
+              clinicId,
+              errorMessage: sanitizeInstagramLogMessage(error),
+            }),
+          );
         }
       }
 
@@ -1190,13 +1206,27 @@ export class ConversationsService {
       within24h(saved.now, saved.now)
     ) {
       try {
-        await this.instagram?.sendText(
+        const sent = await this.instagram?.sendText(
           params.clinicId,
           saved.conversation.externalChatId,
           replyText,
         );
-      } catch {
-        // ignore outbound failures in local/dev
+        if (!sent) {
+          this.logger.warn(
+            JSON.stringify({
+              event: "instagram_ai_reply_send_skipped",
+              clinicId: params.clinicId,
+            }),
+          );
+        }
+      } catch (error) {
+        this.logger.error(
+          JSON.stringify({
+            event: "instagram_ai_reply_send_failed",
+            clinicId: params.clinicId,
+            errorMessage: sanitizeInstagramLogMessage(error),
+          }),
+        );
       }
     }
   }

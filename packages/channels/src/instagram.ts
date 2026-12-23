@@ -76,6 +76,47 @@ export interface InstagramWebhookSummary {
   parsedEventCount: number;
 }
 
+export interface InstagramGraphDiagnosticError {
+  code: number | null;
+  error_subcode: number | null;
+  message: string;
+}
+
+export interface InstagramTokenDebugGranularScope {
+  scope: string;
+  targetIdsCount: number;
+}
+
+export interface InstagramTokenDebugResult {
+  ok: boolean;
+  isValid: boolean | null;
+  type: string | null;
+  scopes: string[];
+  granularScopes: InstagramTokenDebugGranularScope[];
+  expiresAt: string | null;
+  dataAccessExpiresAt: string | null;
+  error: InstagramGraphDiagnosticError | null;
+}
+
+export interface InstagramConversationsCheckResult {
+  ok: boolean;
+  count: number | null;
+  latestUpdatedTime: string | null;
+  error: InstagramGraphDiagnosticError | null;
+}
+
+export interface InstagramAccountCheckResult {
+  ok: boolean;
+  accountType: string | null;
+  error: InstagramGraphDiagnosticError | null;
+}
+
+export interface InstagramConnectionDiagnostics {
+  tokenDebug: InstagramTokenDebugResult;
+  conversationsCheck: InstagramConversationsCheckResult;
+  accountCheck: InstagramAccountCheckResult;
+}
+
 type FetchLike = typeof fetch;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -566,10 +607,13 @@ export async function sendInstagramTextMessage(
       message: { text: input.text },
     }),
   });
+  const payload = asRecord(await response.json().catch(() => null));
   if (!response.ok) {
-    throw new Error(`instagram_send_failed_${response.status}`);
+    const failure = readGraphFailure(payload, response.status, [input.accessToken]);
+    throw new Error(
+      `instagram_send_failed status=${failure.status ?? "unknown"} code=${failure.errorCode ?? "none"} subcode=${failure.errorSubcode ?? "none"} message=${failure.errorMessage}`,
+    );
   }
-  const payload = asRecord(await response.json());
   const messageId = asString(payload?.["message_id"]);
   if (!messageId) throw new Error("instagram_send_failed");
   return { externalMessageId: messageId };
@@ -846,4 +890,281 @@ export async function getInstagramSubscribedApps(
     const failure = readGraphFailure(null, null, [accessToken]);
     return { subscribed: false, apps: [], error: formatGraphFailure(failure), failure };
   }
+}
+
+function diagnosticError(
+  payload: Record<string, unknown> | null,
+  status: number | null,
+  secrets: string[],
+  fallbackMessage: string,
+): InstagramGraphDiagnosticError {
+  const failure = readGraphFailure(payload, status, secrets);
+  return {
+    code: failure.errorCode,
+    error_subcode: failure.errorSubcode,
+    message: failure.errorMessage || fallbackMessage,
+  };
+}
+
+function unixSecondsToIso(value: unknown): string | null {
+  const seconds = asNumber(value);
+  if (seconds == null || seconds <= 0) return null;
+  const date = new Date(seconds * 1000);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function readGranularScopes(value: unknown): InstagramTokenDebugGranularScope[] {
+  if (!Array.isArray(value)) return [];
+  const scopes: InstagramTokenDebugGranularScope[] = [];
+  for (const item of value) {
+    const row = asRecord(item);
+    const scope = asString(row?.["scope"]);
+    if (!scope) continue;
+    scopes.push({
+      scope,
+      targetIdsCount: asStringArray(row?.["target_ids"]).length,
+    });
+  }
+  return scopes;
+}
+
+function emptyTokenDebug(error: InstagramGraphDiagnosticError): InstagramTokenDebugResult {
+  return {
+    ok: false,
+    isValid: null,
+    type: null,
+    scopes: [],
+    granularScopes: [],
+    expiresAt: null,
+    dataAccessExpiresAt: null,
+    error,
+  };
+}
+
+export async function debugInstagramAccessToken(
+  fetchFn: FetchLike,
+  input: { accessToken: string; appId: string; appSecret: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<InstagramTokenDebugResult> {
+  const secrets = [input.accessToken, input.appSecret, `${input.appId}|${input.appSecret}`];
+  if (!input.appId.trim() || !input.appSecret.trim()) {
+    return emptyTokenDebug({
+      code: null,
+      error_subcode: null,
+      message: "META_APP_ID or META_APP_SECRET is not configured",
+    });
+  }
+  try {
+    const url = new URL(`${facebookGraphBase(env)}/debug_token`);
+    url.searchParams.set("input_token", input.accessToken);
+    url.searchParams.set("access_token", `${input.appId}|${input.appSecret}`);
+    const response = await fetchFn(url);
+    const payload = await readGraphJson(response);
+    if (!response.ok) {
+      return emptyTokenDebug(
+        diagnosticError(payload, response.status, secrets, "debug_token request failed"),
+      );
+    }
+    const data = asRecord(payload?.["data"]);
+    if (!data) {
+      return emptyTokenDebug(
+        diagnosticError(payload, response.status, secrets, "debug_token response was empty"),
+      );
+    }
+    const isValid = data["is_valid"] === true ? true : data["is_valid"] === false ? false : null;
+    const tokenError = asRecord(data["error"]);
+    return {
+      ok: true,
+      isValid,
+      type: asString(data["type"]),
+      scopes: asStringArray(data["scopes"]),
+      granularScopes: readGranularScopes(data["granular_scopes"]),
+      expiresAt: unixSecondsToIso(data["expires_at"]),
+      dataAccessExpiresAt: unixSecondsToIso(data["data_access_expires_at"]),
+      error:
+        isValid === false
+          ? {
+              code: asNumber(tokenError?.["code"]),
+              error_subcode: asNumber(tokenError?.["error_subcode"]),
+              message: sanitizeGraphText(
+                asString(tokenError?.["message"]) || "Instagram token is not valid",
+                secrets,
+              ),
+            }
+          : null,
+    };
+  } catch {
+    return emptyTokenDebug({
+      code: null,
+      error_subcode: null,
+      message: "debug_token request failed",
+    });
+  }
+}
+
+export async function checkInstagramConversations(
+  fetchFn: FetchLike,
+  input: { accessToken: string; igAccountId: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<InstagramConversationsCheckResult> {
+  const igAccountId = input.igAccountId.trim();
+  if (!igAccountId) {
+    return {
+      ok: false,
+      count: null,
+      latestUpdatedTime: null,
+      error: { code: null, error_subcode: null, message: "Instagram account id is missing" },
+    };
+  }
+  try {
+    const url = new URL(`${facebookGraphBase(env)}/${igAccountId}/conversations`);
+    url.searchParams.set("platform", "instagram");
+    url.searchParams.set("fields", "id,updated_time");
+    url.searchParams.set("limit", "5");
+    const response = await fetchFn(url, { headers: graphAuthHeaders(input.accessToken) });
+    const payload = await readGraphJson(response);
+    if (!response.ok) {
+      return {
+        ok: false,
+        count: null,
+        latestUpdatedTime: null,
+        error: diagnosticError(
+          payload,
+          response.status,
+          [input.accessToken],
+          "conversations request failed",
+        ),
+      };
+    }
+    const rows = Array.isArray(payload?.["data"]) ? payload["data"] : [];
+    let latestUpdatedTime: string | null = null;
+    let latestMs = Number.NEGATIVE_INFINITY;
+    for (const rowValue of rows) {
+      const updated = asString(asRecord(rowValue)?.["updated_time"]);
+      if (!updated) continue;
+      const ms = Date.parse(updated);
+      if (Number.isNaN(ms)) {
+        if (!latestUpdatedTime) latestUpdatedTime = updated;
+        continue;
+      }
+      if (ms >= latestMs) {
+        latestMs = ms;
+        latestUpdatedTime = new Date(ms).toISOString();
+      }
+    }
+    return {
+      ok: true,
+      count: rows.length,
+      latestUpdatedTime,
+      error: null,
+    };
+  } catch {
+    return {
+      ok: false,
+      count: null,
+      latestUpdatedTime: null,
+      error: { code: null, error_subcode: null, message: "conversations request failed" },
+    };
+  }
+}
+
+export async function checkInstagramAccount(
+  fetchFn: FetchLike,
+  input: { accessToken: string; igAccountId: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<InstagramAccountCheckResult> {
+  const igAccountId = input.igAccountId.trim();
+  if (!igAccountId) {
+    return {
+      ok: false,
+      accountType: null,
+      error: { code: null, error_subcode: null, message: "Instagram account id is missing" },
+    };
+  }
+  try {
+    const url = new URL(`${facebookGraphBase(env)}/${igAccountId}`);
+    url.searchParams.set("fields", "id,username,name,account_type");
+    const response = await fetchFn(url, { headers: graphAuthHeaders(input.accessToken) });
+    const payload = await readGraphJson(response);
+    if (!response.ok) {
+      return {
+        ok: false,
+        accountType: null,
+        error: diagnosticError(
+          payload,
+          response.status,
+          [input.accessToken],
+          "account request failed",
+        ),
+      };
+    }
+    const id = asString(payload?.["id"]);
+    if (!id) {
+      return {
+        ok: false,
+        accountType: asString(payload?.["account_type"]),
+        error: { code: null, error_subcode: null, message: "account response was empty" },
+      };
+    }
+    return {
+      ok: true,
+      accountType: asString(payload?.["account_type"]),
+      error: null,
+    };
+  } catch {
+    return {
+      ok: false,
+      accountType: null,
+      error: { code: null, error_subcode: null, message: "account request failed" },
+    };
+  }
+}
+
+export async function diagnoseInstagramConnection(
+  fetchFn: FetchLike,
+  input: {
+    accessToken: string;
+    igAccountId: string | null;
+    appId: string;
+    appSecret: string;
+  },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<InstagramConnectionDiagnostics> {
+  const igAccountId = input.igAccountId?.trim() || "";
+  const [tokenDebug, conversationsCheck, accountCheck] = await Promise.all([
+    debugInstagramAccessToken(
+      fetchFn,
+      { accessToken: input.accessToken, appId: input.appId, appSecret: input.appSecret },
+      env,
+    ).catch(() =>
+      emptyTokenDebug({
+        code: null,
+        error_subcode: null,
+        message: "debug_token request failed",
+      }),
+    ),
+    checkInstagramConversations(
+      fetchFn,
+      { accessToken: input.accessToken, igAccountId },
+      env,
+    ).catch(() => ({
+      ok: false,
+      count: null,
+      latestUpdatedTime: null,
+      error: { code: null, error_subcode: null, message: "conversations request failed" },
+    })),
+    checkInstagramAccount(fetchFn, { accessToken: input.accessToken, igAccountId }, env).catch(
+      () => ({
+        ok: false,
+        accountType: null,
+        error: { code: null, error_subcode: null, message: "account request failed" },
+      }),
+    ),
+  ]);
+  return { tokenDebug, conversationsCheck, accountCheck };
+}
+
+export function sanitizeInstagramLogMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : "unknown_error";
+  return sanitizeGraphText(raw, []).slice(0, 240);
 }

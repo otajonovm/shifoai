@@ -14,6 +14,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import {
+  sanitizeInstagramLogMessage,
   summarizeInstagramWebhook,
   verifyInstagramWebhookChallenge,
   verifyInstagramWebhookSignature,
@@ -95,7 +96,14 @@ export class WebhooksController {
     }
     this.logger.log(JSON.stringify(summarizeInstagramWebhook(body)));
     res.status(200).type("text/plain").send("EVENT_RECEIVED");
-    void this.conversations.handleInstagramWebhook(body).catch(() => undefined);
+    void this.conversations.handleInstagramWebhook(body).catch((error: unknown) => {
+      this.logger.error(
+        JSON.stringify({
+          event: "instagram_webhook_handler_failed",
+          errorMessage: sanitizeInstagramLogMessage(error),
+        }),
+      );
+    });
   }
 
   @Post(":channel")

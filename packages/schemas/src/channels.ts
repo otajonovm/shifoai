@@ -103,6 +103,46 @@ export const instagramConnectionTestProfileSchema = z.strictObject({
 });
 export type InstagramConnectionTestProfile = z.infer<typeof instagramConnectionTestProfileSchema>;
 
+export const instagramGraphDiagnosticErrorSchema = z.strictObject({
+  code: z.number().nullable(),
+  error_subcode: z.number().nullable(),
+  message: z.string().min(1),
+});
+export type InstagramGraphDiagnosticError = z.infer<typeof instagramGraphDiagnosticErrorSchema>;
+
+export const instagramTokenDebugGranularScopeSchema = z.strictObject({
+  scope: z.string().min(1),
+  targetIdsCount: z.number().int().nonnegative(),
+});
+export type InstagramTokenDebugGranularScope = z.infer<typeof instagramTokenDebugGranularScopeSchema>;
+
+export const instagramTokenDebugSchema = z.strictObject({
+  ok: z.boolean(),
+  isValid: z.boolean().nullable(),
+  type: z.string().nullable(),
+  scopes: z.array(z.string()),
+  granularScopes: z.array(instagramTokenDebugGranularScopeSchema),
+  expiresAt: z.string().nullable(),
+  dataAccessExpiresAt: z.string().nullable(),
+  error: instagramGraphDiagnosticErrorSchema.nullable(),
+});
+export type InstagramTokenDebug = z.infer<typeof instagramTokenDebugSchema>;
+
+export const instagramConversationsCheckSchema = z.strictObject({
+  ok: z.boolean(),
+  count: z.number().int().nonnegative().nullable(),
+  latestUpdatedTime: z.string().nullable(),
+  error: instagramGraphDiagnosticErrorSchema.nullable(),
+});
+export type InstagramConversationsCheck = z.infer<typeof instagramConversationsCheckSchema>;
+
+export const instagramAccountCheckSchema = z.strictObject({
+  ok: z.boolean(),
+  accountType: z.string().nullable(),
+  error: instagramGraphDiagnosticErrorSchema.nullable(),
+});
+export type InstagramAccountCheck = z.infer<typeof instagramAccountCheckSchema>;
+
 export const instagramConnectionTestSchema = z.strictObject({
   ok: z.boolean(),
   username: z.string().nullable(),
@@ -113,6 +153,9 @@ export const instagramConnectionTestSchema = z.strictObject({
   webhookSubscribed: z.boolean(),
   subscribedApps: z.array(instagramSubscribedAppSchema),
   subscriptionError: z.string().nullable(),
+  tokenDebug: instagramTokenDebugSchema.nullable(),
+  conversationsCheck: instagramConversationsCheckSchema.nullable(),
+  accountCheck: instagramAccountCheckSchema.nullable(),
 });
 export type InstagramConnectionTest = z.infer<typeof instagramConnectionTestSchema>;
 
