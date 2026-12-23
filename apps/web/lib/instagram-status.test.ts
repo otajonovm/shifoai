@@ -52,4 +52,7 @@ it("summarizes sanitized Instagram diagnostics in Uzbek", () => {
   expect(
     instagramAccountCheckSummary({ ok: true, accountType: "BUSINESS", error: null }),
   ).toBe("Hisob turi: BUSINESS.");
+  expect(instagramAccountCheckSummary({ ok: true, accountType: null, error: null })).toBe(
+    "Hisob tasdiqlandi.",
+  );
 });

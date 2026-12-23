@@ -13,6 +13,9 @@ import {
   getInstagramSubscribedApps,
   parseInstagramWebhook,
   resolveInstagramUnifiedAccount,
+  fetchInstagramConversationMessages,
+  INSTAGRAM_POLL_CONVERSATION_FIELDS,
+  INSTAGRAM_POLL_CONVERSATION_FIELDS_FALLBACK,
   sendInstagramTextMessage,
   subscribeInstagramUnifiedWebhooks,
   subscribeInstagramWebhooks,
@@ -825,10 +828,10 @@ it("counts Instagram conversations and keeps only the latest updated_time", asyn
   });
 });
 
-it("returns Instagram account_type without username or name", async () => {
+it("confirms an Instagram account without requesting account_type", async () => {
   const fetchFn = vi.fn(async (input: URL | string, init?: RequestInit) => {
     expect(String(input)).toBe(
-      "https://graph.facebook.com/v21.0/ig-account-1?fields=id%2Cusername%2Cname%2Caccount_type",
+      "https://graph.facebook.com/v21.0/ig-account-1?fields=id%2Cusername%2Cname",
     );
     expect(init?.headers).toMatchObject({ authorization: "Bearer suat-token" });
     return {
@@ -838,7 +841,6 @@ it("returns Instagram account_type without username or name", async () => {
         id: "ig-account-1",
         username: "clinic_ig",
         name: "Clinic IG",
-        account_type: "BUSINESS",
       }),
     };
   });
@@ -847,7 +849,7 @@ it("returns Instagram account_type without username or name", async () => {
     { accessToken: "suat-token", igAccountId: "ig-account-1" },
     { INSTAGRAM_GRAPH_VERSION: "v21.0" },
   );
-  expect(result).toEqual({ ok: true, accountType: "BUSINESS", error: null });
+  expect(result).toEqual({ ok: true, accountType: null, error: null });
   expect(JSON.stringify(result)).not.toContain("clinic_ig");
   expect(JSON.stringify(result)).not.toContain("Clinic IG");
 });
@@ -868,7 +870,7 @@ it("keeps remaining Instagram diagnostics when one Graph check throws", async ()
     return {
       ok: true,
       status: 200,
-      json: async () => ({ id: "ig-account-1", account_type: "MEDIA_CREATOR" }),
+      json: async () => ({ id: "ig-account-1", username: "clinic_ig", name: "Clinic IG" }),
     };
   });
   const result = await diagnoseInstagramConnection(
@@ -883,5 +885,68 @@ it("keeps remaining Instagram diagnostics when one Graph check throws", async ()
   );
   expect(result.tokenDebug.ok).toBe(false);
   expect(result.conversationsCheck).toMatchObject({ ok: true, count: 1 });
-  expect(result.accountCheck).toEqual({ ok: true, accountType: "MEDIA_CREATOR", error: null });
+  expect(result.accountCheck).toEqual({ ok: true, accountType: null, error: null });
+});
+
+it("polls Instagram conversations and falls back when participants fields are rejected", async () => {
+  const fetchFn = vi.fn(async (input: URL | string, init?: RequestInit) => {
+    const url = new URL(String(input));
+    expect(url.origin + url.pathname).toBe(
+      "https://graph.facebook.com/v21.0/ig-account-1/conversations",
+    );
+    expect(url.searchParams.get("platform")).toBe("instagram");
+    expect(url.searchParams.get("limit")).toBe("10");
+    expect(init?.headers).toMatchObject({ authorization: "Bearer suat-token" });
+    if (url.searchParams.get("fields") === INSTAGRAM_POLL_CONVERSATION_FIELDS) {
+      return {
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: { message: "Tried accessing nonexisting field (participants)", code: 100 },
+        }),
+      };
+    }
+    expect(url.searchParams.get("fields")).toBe(INSTAGRAM_POLL_CONVERSATION_FIELDS_FALLBACK);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [
+          {
+            id: "conv_1",
+            updated_time: "2026-12-23T12:00:00+0000",
+            messages: {
+              data: [
+                {
+                  id: "mid_1",
+                  created_time: "2026-12-23T12:00:05+0000",
+                  from: { id: "patient_1", username: "bemor_1" },
+                  message: "Salom",
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    };
+  });
+
+  const result = await fetchInstagramConversationMessages(
+    fetchFn as unknown as typeof fetch,
+    { accessToken: "suat-token", igAccountId: "ig-account-1" },
+    { INSTAGRAM_GRAPH_VERSION: "v21.0" },
+  );
+  expect(result.ok).toBe(true);
+  expect(result.messages).toEqual([
+    {
+      id: "mid_1",
+      createdTime: new Date("2026-12-23T12:00:05.000Z"),
+      fromId: "patient_1",
+      fromUsername: "bemor_1",
+      fromName: null,
+      text: "Salom",
+    },
+  ]);
+  expect(fetchFn).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(result.error)).not.toContain("suat-token");
 });

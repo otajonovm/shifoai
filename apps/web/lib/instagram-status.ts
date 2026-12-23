@@ -109,9 +109,7 @@ export function instagramAccountCheckSummary(check: InstagramAccountCheck | null
   if (!check.ok) {
     return `Hisob tekshiruvi xatosi: ${instagramDiagnosticErrorText(check.error) ?? "noma'lum xato"}`;
   }
-  return check.accountType
-    ? `Hisob turi: ${check.accountType}.`
-    : "Hisob tasdiqlandi, lekin accountType qaytmadi.";
+  return check.accountType ? `Hisob turi: ${check.accountType}.` : "Hisob tasdiqlandi.";
 }
 
 export function instagramTestDiagnosticLines(result: InstagramConnectionTest): string[] {

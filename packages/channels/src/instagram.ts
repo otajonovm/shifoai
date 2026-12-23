@@ -105,6 +105,26 @@ export interface InstagramConversationsCheckResult {
   error: InstagramGraphDiagnosticError | null;
 }
 
+export interface InstagramPolledMessage {
+  id: string;
+  createdTime: Date;
+  fromId: string | null;
+  fromUsername: string | null;
+  fromName: string | null;
+  text: string;
+}
+
+export interface InstagramConversationsPollResult {
+  ok: boolean;
+  messages: InstagramPolledMessage[];
+  error: InstagramGraphDiagnosticError | null;
+}
+
+export const INSTAGRAM_POLL_CONVERSATION_FIELDS =
+  "id,updated_time,participants{id,username,name},messages.limit(5){id,created_time,from,message}";
+export const INSTAGRAM_POLL_CONVERSATION_FIELDS_FALLBACK =
+  "id,updated_time,messages.limit(5){id,created_time,from,message}";
+
 export interface InstagramAccountCheckResult {
   ok: boolean;
   accountType: string | null;
@@ -1083,7 +1103,7 @@ export async function checkInstagramAccount(
   }
   try {
     const url = new URL(`${facebookGraphBase(env)}/${igAccountId}`);
-    url.searchParams.set("fields", "id,username,name,account_type");
+    url.searchParams.set("fields", "id,username,name");
     const response = await fetchFn(url, { headers: graphAuthHeaders(input.accessToken) });
     const payload = await readGraphJson(response);
     if (!response.ok) {
@@ -1162,6 +1182,172 @@ export async function diagnoseInstagramConnection(
     ),
   ]);
   return { tokenDebug, conversationsCheck, accountCheck };
+}
+
+function parseGraphTime(value: unknown): Date | null {
+  const raw = asString(value);
+  if (raw) {
+    const ms = Date.parse(raw);
+    if (!Number.isNaN(ms)) return new Date(ms);
+  }
+  const numeric = asNumber(value);
+  if (numeric == null || numeric <= 0) return null;
+  const ms = numeric > 1e12 ? numeric : numeric * 1000;
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function participantNameMap(
+  conversation: Record<string, unknown>,
+): Map<string, { username: string | null; name: string | null }> {
+  const names = new Map<string, { username: string | null; name: string | null }>();
+  const participants = asRecord(conversation["participants"]);
+  const rows = Array.isArray(participants?.["data"])
+    ? participants["data"]
+    : Array.isArray(conversation["participants"])
+      ? conversation["participants"]
+      : [];
+  for (const rowValue of rows) {
+    const row = asRecord(rowValue);
+    const id = asString(row?.["id"]);
+    if (!id) continue;
+    names.set(id, {
+      username: asString(row?.["username"]),
+      name: asString(row?.["name"]),
+    });
+  }
+  return names;
+}
+
+function parsePolledMessages(payload: Record<string, unknown> | null): InstagramPolledMessage[] {
+  const conversations = Array.isArray(payload?.["data"]) ? payload["data"] : [];
+  const messages: InstagramPolledMessage[] = [];
+  for (const conversationValue of conversations) {
+    const conversation = asRecord(conversationValue);
+    if (!conversation) continue;
+    const names = participantNameMap(conversation);
+    const nested = asRecord(conversation["messages"]);
+    const rows = Array.isArray(nested?.["data"])
+      ? nested["data"]
+      : Array.isArray(conversation["messages"])
+        ? conversation["messages"]
+        : [];
+    for (const rowValue of rows) {
+      const row = asRecord(rowValue);
+      const id = asString(row?.["id"]);
+      const createdTime = parseGraphTime(row?.["created_time"]);
+      if (!id || !createdTime) continue;
+      const from = asRecord(row?.["from"]);
+      const fromId = asString(from?.["id"]);
+      const participant = fromId ? names.get(fromId) : undefined;
+      messages.push({
+        id,
+        createdTime,
+        fromId,
+        fromUsername: asString(from?.["username"]) ?? participant?.username ?? null,
+        fromName: asString(from?.["name"]) ?? participant?.name ?? null,
+        text: asString(row?.["message"]) ?? "",
+      });
+    }
+  }
+  return messages;
+}
+
+function shouldFallbackConversationFields(error: InstagramGraphDiagnosticError): boolean {
+  if (error.code === 100) return true;
+  const message = error.message.toLowerCase();
+  return (
+    message.includes("participants") ||
+    message.includes("nonexisting field") ||
+    message.includes("unknown field") ||
+    message.includes("tried accessing")
+  );
+}
+
+async function requestInstagramConversations(
+  fetchFn: FetchLike,
+  input: { accessToken: string; igAccountId: string; fields: string },
+  env: NodeJS.ProcessEnv,
+): Promise<{
+  ok: boolean;
+  payload: Record<string, unknown> | null;
+  error: InstagramGraphDiagnosticError | null;
+}> {
+  const url = new URL(`${facebookGraphBase(env)}/${input.igAccountId}/conversations`);
+  url.searchParams.set("platform", "instagram");
+  url.searchParams.set("fields", input.fields);
+  url.searchParams.set("limit", "10");
+  const response = await fetchFn(url, { headers: graphAuthHeaders(input.accessToken) });
+  const payload = await readGraphJson(response);
+  if (!response.ok) {
+    return {
+      ok: false,
+      payload,
+      error: diagnosticError(
+        payload,
+        response.status,
+        [input.accessToken],
+        "conversations request failed",
+      ),
+    };
+  }
+  return { ok: true, payload, error: null };
+}
+
+export async function fetchInstagramConversationMessages(
+  fetchFn: FetchLike,
+  input: { accessToken: string; igAccountId: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<InstagramConversationsPollResult> {
+  const igAccountId = input.igAccountId.trim();
+  if (!igAccountId) {
+    return {
+      ok: false,
+      messages: [],
+      error: { code: null, error_subcode: null, message: "Instagram account id is missing" },
+    };
+  }
+  try {
+    const primary = await requestInstagramConversations(
+      fetchFn,
+      {
+        accessToken: input.accessToken,
+        igAccountId,
+        fields: INSTAGRAM_POLL_CONVERSATION_FIELDS,
+      },
+      env,
+    );
+    const result =
+      !primary.ok && primary.error && shouldFallbackConversationFields(primary.error)
+        ? await requestInstagramConversations(
+            fetchFn,
+            {
+              accessToken: input.accessToken,
+              igAccountId,
+              fields: INSTAGRAM_POLL_CONVERSATION_FIELDS_FALLBACK,
+            },
+            env,
+          )
+        : primary;
+    if (!result.ok) {
+      return {
+        ok: false,
+        messages: [],
+        error: result.error ?? {
+          code: null,
+          error_subcode: null,
+          message: "conversations request failed",
+        },
+      };
+    }
+    return { ok: true, messages: parsePolledMessages(result.payload), error: null };
+  } catch {
+    return {
+      ok: false,
+      messages: [],
+      error: { code: null, error_subcode: null, message: "conversations request failed" },
+    };
+  }
 }
 
 export function sanitizeInstagramLogMessage(error: unknown): string {
