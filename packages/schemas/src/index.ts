@@ -35,6 +35,7 @@ export {
   authMeResponseSchema,
   authSessionSchema,
   authUserSchema,
+  telegramMiniAppLoginRequestSchema,
 } from "./auth-api.js";
 export type {
   AuthLoginRequest,
@@ -42,6 +43,7 @@ export type {
   AuthMeResponse,
   AuthSession,
   AuthUser,
+  TelegramMiniAppLoginRequest,
 } from "./auth-api.js";
 export {
   appointmentCreateSchema,
@@ -70,6 +72,8 @@ export {
   healthReadyResponseSchema,
   healthResponseSchema,
   aiUsageSummarySchema,
+  doctorBotLinkStatusSchema,
+  doctorBotUnlinkResponseSchema,
   notificationDeliverySchema,
   notificationEventTypeSchema,
   notificationSettingsSchema,
@@ -137,6 +141,8 @@ export type {
   HealthReadyResponse,
   HealthResponse,
   AiUsageSummary,
+  DoctorBotLinkStatus,
+  DoctorBotUnlinkResponse,
   NotificationDelivery,
   NotificationEventType,
   NotificationSettings,

@@ -1,9 +1,12 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { Inject, Logger } from "@nestjs/common";
 import {
+  doctorAlertMiniAppTab,
   doctorBotTokenFromEnv,
+  doctorMiniAppReplyMarkup,
   formatDoctorAlert,
   sendDoctorTelegramMessage,
+  webAppUrlFromEnv,
   type DoctorAlertEvent,
 } from "@shifoai/ai";
 import { withClinic, type PrismaClient } from "@shifoai/db";
@@ -57,10 +60,15 @@ export class DoctorNotificationsProcessor extends WorkerHost {
       detail: row.delivery.payloadSummary,
     });
 
+    const eventType = toApiEvent(row.delivery.eventType);
     const send = await sendDoctorTelegramMessage({
       token: doctorBotTokenFromEnv(),
       chatId: row.clinic.doctorTelegramChatId,
       text,
+      replyMarkup: doctorMiniAppReplyMarkup(
+        webAppUrlFromEnv(),
+        doctorAlertMiniAppTab(eventType),
+      ),
     });
 
     const status =

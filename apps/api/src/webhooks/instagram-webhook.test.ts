@@ -2,7 +2,15 @@ import { createHmac } from "node:crypto";
 import { Logger } from "@nestjs/common";
 import { expect, it, vi } from "vitest";
 import type { ConversationsService } from "../modules/conversations/conversations.service.js";
+import type { DoctorBotService } from "../modules/notifications/doctor-bot.service.js";
 import { WebhooksController } from "./webhooks.controller.js";
+
+function webhooks(conversations: Partial<ConversationsService> = {}): WebhooksController {
+  return new WebhooksController(
+    conversations as ConversationsService,
+    {} as DoctorBotService,
+  );
+}
 
 function mockRes() {
   const result = { statusCode: 0, body: "", type: "" };
@@ -25,7 +33,7 @@ function mockRes() {
 
 it("returns the Meta challenge for a valid Instagram verify token", () => {
   vi.stubEnv("META_WEBHOOK_VERIFY_TOKEN", "verify-me");
-  const controller = new WebhooksController({} as ConversationsService);
+  const controller = webhooks();
   const { res, result } = mockRes();
   controller.instagramChallenge("subscribe", "verify-me", "9988", res as never);
   expect(result).toEqual({ statusCode: 200, body: "9988", type: "text/plain" });
@@ -34,7 +42,7 @@ it("returns the Meta challenge for a valid Instagram verify token", () => {
 
 it("rejects an Instagram webhook challenge with the wrong token", () => {
   vi.stubEnv("META_WEBHOOK_VERIFY_TOKEN", "verify-me");
-  const controller = new WebhooksController({} as ConversationsService);
+  const controller = webhooks();
   const { res, result } = mockRes();
   controller.instagramChallenge("subscribe", "nope", "9988", res as never);
   expect(result.statusCode).toBe(403);
@@ -44,9 +52,9 @@ it("rejects an Instagram webhook challenge with the wrong token", () => {
 it("rejects an Instagram webhook POST with a bad signature", async () => {
   vi.stubEnv("META_APP_SECRET", "app-secret");
   const handle = vi.fn();
-  const controller = new WebhooksController({
+  const controller = webhooks({
     handleInstagramWebhook: handle,
-  } as unknown as ConversationsService);
+  });
   const { res, result } = mockRes();
   await controller.instagram(
     "sha256=deadbeef",
@@ -65,9 +73,9 @@ it("acks a signed Instagram webhook and processes the body", async () => {
   const raw = Buffer.from(JSON.stringify(body));
   const signature = `sha256=${createHmac("sha256", "app-secret").update(raw).digest("hex")}`;
   const handle = vi.fn(async () => ({ accepted: true as const }));
-  const controller = new WebhooksController({
+  const controller = webhooks({
     handleInstagramWebhook: handle,
-  } as unknown as ConversationsService);
+  });
   const { res, result } = mockRes();
   await controller.instagram(signature, { rawBody: raw, body } as never, body, res as never);
   expect(result.statusCode).toBe(200);
@@ -97,9 +105,9 @@ it("acks a signed Unified Login Instagram webhook and processes the body", async
   const raw = Buffer.from(JSON.stringify(body));
   const signature = `sha256=${createHmac("sha256", "app-secret").update(raw).digest("hex")}`;
   const handle = vi.fn(async () => ({ accepted: true as const }));
-  const controller = new WebhooksController({
+  const controller = webhooks({
     handleInstagramWebhook: handle,
-  } as unknown as ConversationsService);
+  });
   const { res, result } = mockRes();
   await controller.instagram(signature, { rawBody: raw, body } as never, body, res as never);
   expect(result.statusCode).toBe(200);
@@ -131,9 +139,9 @@ it("logs Instagram webhook handler failures without the payload", async () => {
     throw new Error("instagram handler failed");
   });
   const errorSpy = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
-  const controller = new WebhooksController({
+  const controller = webhooks({
     handleInstagramWebhook: handle,
-  } as unknown as ConversationsService);
+  });
   const { res, result } = mockRes();
   await controller.instagram(signature, { rawBody: raw, body } as never, body, res as never);
   expect(result.statusCode).toBe(200);

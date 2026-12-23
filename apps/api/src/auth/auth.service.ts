@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { doctorBotTokenFromEnv } from "@shifoai/ai";
 import { withClinic, type PrismaClient } from "@shifoai/db";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
@@ -19,6 +20,11 @@ import { decideRefresh } from "./refresh-token.js";
 import { JwtService } from "./jwt.service.js";
 import { LoginLockoutService } from "./login-lockout.service.js";
 import { PasswordService } from "./password.service.js";
+import {
+  assertTelegramUserLink,
+  TelegramInitDataError,
+  verifyTelegramInitData,
+} from "./telegram-init-data.js";
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -41,6 +47,12 @@ type RefreshTokenRow = {
   replaced_by_id: string | null;
   revoked_at: Date | null;
   expires_at: Date;
+};
+
+type TelegramUserLookupRow = {
+  user_id: string;
+  clinic_id: string;
+  is_active: boolean;
 };
 
 function hashToken(raw: string): string {
@@ -272,6 +284,88 @@ export class AuthService {
       });
     });
     return { ok: true };
+  }
+
+  async loginTelegramMiniApp(initData: string): Promise<AuthSession> {
+    const botToken = doctorBotTokenFromEnv();
+    if (!botToken) {
+      throw new HttpException(
+        "Telegram Mini App hozir sozlanmagan. Administrator DOCTOR_BOT_TOKEN ni qo'shishi kerak.",
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    let telegramUserId: number;
+    try {
+      telegramUserId = verifyTelegramInitData(initData, botToken).id;
+    } catch (error) {
+      if (error instanceof TelegramInitDataError) {
+        throw new HttpException(
+          "Telegram sessiyasi yaroqsiz yoki muddati o'tgan. Mini ilovani qayta oching.",
+          error.statusCode,
+        );
+      }
+      throw error;
+    }
+
+    const found = await this.prisma.$queryRaw<TelegramUserLookupRow[]>`
+      SELECT * FROM doctor_bot_lookup_telegram_user(${String(telegramUserId)})
+    `;
+    const linked = found[0];
+    if (!linked || !linked.is_active) {
+      throw new HttpException(
+        "Telegram hisobingiz hali ulanmagan. ShifoAI Sozlamalaridan Shifokor botini ulang.",
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    let user;
+    try {
+      user = await withClinic(this.prisma, linked.clinic_id, async (tx) => {
+        const row = await tx.user.findUnique({ where: { id: linked.user_id } });
+        if (!row || !row.isActive) {
+          return null;
+        }
+        assertTelegramUserLink(telegramUserId, row.telegramUserId);
+        await tx.auditLog.create({
+          data: {
+            clinicId: linked.clinic_id,
+            actorType: "doctor",
+            actorId: row.id,
+            action: "auth.telegram_mini_app",
+            entityType: "user",
+            entityId: row.id,
+          },
+        });
+        return row;
+      });
+    } catch (error) {
+      if (error instanceof TelegramInitDataError) {
+        throw new HttpException(
+          "Telegram hisobingiz hali ulanmagan. ShifoAI Sozlamalaridan Shifokor botini ulang.",
+          error.statusCode,
+        );
+      }
+      throw error;
+    }
+    if (!user) {
+      throw new HttpException(
+        "Telegram hisobingiz hali ulanmagan. ShifoAI Sozlamalaridan Shifokor botini ulang.",
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    const access = await this.jwt.signTenantAccess({
+      sub: user.id,
+      clinicId: user.clinicId,
+      role: user.role,
+      amr: "tg",
+    });
+    return {
+      accessToken: access.token,
+      expiresIn: access.expiresIn,
+      user: toAuthUser(user),
+    };
   }
 
   async me(userId: string, clinicId: string): Promise<{ user: AuthUser }> {

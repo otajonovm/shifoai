@@ -38,6 +38,13 @@ describe("verifyTelegramInitData", () => {
       /Missing initData hash/,
     );
   });
+
+  it("rejects a tampered hash", () => {
+    const initData = signedInitData(botToken).replace(/hash=[0-9a-f]+/, `hash=${"ab".repeat(32)}`);
+    expect(() => verifyTelegramInitData(initData, botToken, 1700000100)).toThrow(
+      TelegramInitDataError,
+    );
+  });
 });
 
 describe("assertTelegramUserLink", () => {

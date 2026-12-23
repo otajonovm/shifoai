@@ -154,6 +154,8 @@ export type HealthReadyResponse = z.infer<typeof healthReadyResponseSchema>;
 
 export {
   aiUsageSummarySchema,
+  doctorBotLinkStatusSchema,
+  doctorBotUnlinkResponseSchema,
   notificationDeliverySchema,
   notificationEventTypeSchema,
   notificationSettingsSchema,
@@ -162,6 +164,8 @@ export {
 } from "./notifications.js";
 export type {
   AiUsageSummary,
+  DoctorBotLinkStatus,
+  DoctorBotUnlinkResponse,
   NotificationDelivery,
   NotificationEventType,
   NotificationSettings,

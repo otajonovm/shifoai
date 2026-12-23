@@ -13,6 +13,7 @@ import {
   Res,
   UnauthorizedException,
 } from "@nestjs/common";
+import { doctorBotWebhookSecretFromEnv } from "@shifoai/ai";
 import {
   sanitizeInstagramLogMessage,
   summarizeInstagramWebhook,
@@ -23,6 +24,8 @@ import { webhookAckSchema, type WebhookAck } from "@shifoai/schemas";
 import type { Request, Response } from "express";
 import { ConversationsService } from "../modules/conversations/conversations.service.js";
 import { readMetaAppConfig } from "../modules/channels/instagram-state.js";
+import { doctorBotSecretsEqual } from "../modules/notifications/doctor-bot-secret.js";
+import { DoctorBotService } from "../modules/notifications/doctor-bot.service.js";
 
 type RawBodyRequest = Request & { rawBody?: Buffer };
 
@@ -30,7 +33,10 @@ type RawBodyRequest = Request & { rawBody?: Buffer };
 export class WebhooksController {
   private readonly logger = new Logger(WebhooksController.name);
 
-  constructor(@Inject(ConversationsService) private readonly conversations: ConversationsService) {}
+  constructor(
+    @Inject(ConversationsService) private readonly conversations: ConversationsService,
+    @Inject(DoctorBotService) private readonly doctorBot: DoctorBotService,
+  ) {}
 
   @Post("telegram")
   @HttpCode(200)
@@ -57,6 +63,28 @@ export class WebhooksController {
     }
     await this.conversations.handleTelegramWebhook(body, clinicSlug);
     return webhookAckSchema.parse({ accepted: true });
+  }
+
+  @Post("doctor-telegram")
+  @HttpCode(200)
+  async doctorTelegram(
+    @Headers("x-telegram-bot-api-secret-token") secret: string | undefined,
+    @Body() body: unknown,
+  ): Promise<{ ok: true }> {
+    if (!doctorBotSecretsEqual(secret, doctorBotWebhookSecretFromEnv())) {
+      throw new UnauthorizedException("Invalid Telegram webhook secret");
+    }
+    try {
+      await this.doctorBot.handleUpdate(body);
+    } catch (error) {
+      this.logger.error(
+        JSON.stringify({
+          event: "doctor_telegram_webhook_handler_failed",
+          errorName: error instanceof Error ? error.name : "unknown",
+        }),
+      );
+    }
+    return { ok: true };
   }
 
   @Get("instagram")

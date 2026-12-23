@@ -74,6 +74,8 @@ Copy `.env.example` → `.env`. Local defaults point at Docker Postgres/Redis. L
 | `GEMINI_MODEL` | Default `gemini-3.5-flash-lite` |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BUSINESS_BOT_TOKEN` | Patient / Business bot |
 | `DOCTOR_BOT_TOKEN` / `TELEGRAM_DOCTOR_BOT_TOKEN` | Doctor notification bot |
+| `DOCTOR_BOT_USERNAME` | Optional doctor bot username. If omitted, resolved via Telegram `getMe` |
+| `DOCTOR_BOT_WEBHOOK_SECRET` | Optional secret for `POST /webhooks/doctor-telegram` |
 | `TELEGRAM_WEBHOOK_SECRET` | Webhook verification |
 | `META_APP_ID` / `META_APP_SECRET` / `META_WEBHOOK_VERIFY_TOKEN` | Instagram OAuth + webhook |
 | `META_LOGIN_CONFIG_ID` | Optional. When set, Instagram connect uses Meta Unified Login (`graph.facebook.com`). Leave unset for legacy Instagram Login. |
@@ -128,7 +130,13 @@ Web login is phone or email plus an argon2id password. Optional TOTP fields live
 - Tenant token: `{ sub, clinic_id, role, amr: "password" | "tg", aud: "tenant" }`
 - Admin token: `{ sub, role: "SUPER_ADMIN", amr: "password_totp", aud: "admin" }`
 
-Refresh tokens are opaque, stored hashed, and rotated by family. The cookie is `httpOnly`, `Secure`, and `SameSite=Strict`. Telegram Mini App auth checks `initData` on the server and issues a tenant token with `amr: "tg"` and no refresh token.
+Refresh tokens are opaque, stored hashed, and rotated by family. The cookie is `httpOnly`, `Secure`, and `SameSite=Strict`. Telegram Mini App auth checks `initData` on the server (`POST /api/v1/auth/telegram-mini-app`) and issues a tenant token with `amr: "tg"` and no refresh token. `user.id` must match `users.telegramUserId`.
+
+Doctor Bot one-click connect: `POST /api/v1/notifications/doctor-bot/link-token` returns a 15-minute `https://t.me/<bot>?start=<token>` deep link. `/start <token>` on `POST /webhooks/doctor-telegram` stores `users.telegramUserId` and `clinic.doctorTelegramChatId`. After deploy, set the webhook and Mini App menu button:
+
+```bash
+pnpm doctor-bot:setup
+```
 
 Clinic users always have `clinicId`. Platform operators are rows in `platform_admins`, with TOTP fields required. Super Admin does not read raw patient data.
 

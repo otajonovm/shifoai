@@ -33,3 +33,8 @@ export const authLogoutResponseSchema = z.strictObject({
   ok: z.literal(true),
 });
 export type AuthLogoutResponse = z.infer<typeof authLogoutResponseSchema>;
+
+export const telegramMiniAppLoginRequestSchema = z.strictObject({
+  initData: z.string().min(1).max(4096),
+});
+export type TelegramMiniAppLoginRequest = z.infer<typeof telegramMiniAppLoginRequestSchema>;

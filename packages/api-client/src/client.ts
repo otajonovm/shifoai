@@ -21,9 +21,11 @@ import {
   conversationSchema,
   healthResponseSchema,
   messageItemSchema,
+  doctorBotLinkStatusSchema,
   notificationSettingsSchema,
   notificationSettingsUpdateSchema,
   notificationTestResponseSchema,
+  telegramMiniAppLoginRequestSchema,
   sendDoctorReplySchema,
   simulateInboundMessageSchema,
   toggleHandoffSchema,
@@ -74,9 +76,11 @@ import {
   type ConversationListResponse,
   type HealthResponse,
   type MessageItem,
+  type DoctorBotLinkStatus,
   type NotificationSettings,
   type NotificationSettingsUpdate,
   type NotificationTestResponse,
+  type TelegramMiniAppLoginRequest,
   type SendDoctorReply,
   type SimulateInboundMessage,
   type ToggleHandoff,
@@ -161,6 +165,11 @@ export class ApiClient {
 
   async me(): Promise<AuthMeResponse> {
     return this.request("GET", "/api/v1/auth/me", authMeResponseSchema);
+  }
+
+  async loginTelegramMiniApp(body: TelegramMiniAppLoginRequest): Promise<AuthSession> {
+    const payload = telegramMiniAppLoginRequestSchema.parse(body);
+    return this.request("POST", "/api/v1/auth/telegram-mini-app", authSessionSchema, payload);
   }
 
   async getClinicSettings(): Promise<ClinicSettings> {
@@ -388,6 +397,22 @@ export class ApiClient {
 
   async testNotificationSettings(): Promise<NotificationTestResponse> {
     return this.request("POST", "/api/v1/settings/notifications/test", notificationTestResponseSchema);
+  }
+
+  async getDoctorBotStatus(): Promise<DoctorBotLinkStatus> {
+    return this.request("GET", "/api/v1/notifications/doctor-bot/status", doctorBotLinkStatusSchema);
+  }
+
+  async createDoctorBotLinkToken(): Promise<DoctorBotLinkStatus> {
+    return this.request(
+      "POST",
+      "/api/v1/notifications/doctor-bot/link-token",
+      doctorBotLinkStatusSchema,
+    );
+  }
+
+  async unlinkDoctorBot(): Promise<DoctorBotLinkStatus> {
+    return this.request("DELETE", "/api/v1/notifications/doctor-bot", doctorBotLinkStatusSchema);
   }
 
   async getAiUsage(): Promise<AiUsageSummary> {

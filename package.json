@@ -17,7 +17,8 @@
     "db:push": "pnpm --filter @shifoai/db push",
     "db:migrate": "pnpm --filter @shifoai/db migrate:deploy",
     "db:seed": "pnpm --filter @shifoai/db seed",
-    "admin": "tsx --env-file=.env scripts/admin-cli.ts"
+    "admin": "tsx --env-file=.env scripts/admin-cli.ts",
+    "doctor-bot:setup": "tsx --env-file=.env scripts/setup-doctor-bot.ts"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.1",

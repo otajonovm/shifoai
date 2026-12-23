@@ -7,8 +7,19 @@ export {
   type DoctorAlertEvent,
 } from "./doctor-alert.js";
 export {
+  doctorAlertMiniAppTab,
   doctorBotTokenFromEnv,
+  doctorBotUsernameFromEnv,
+  doctorBotWebhookSecretFromEnv,
+  doctorMiniAppReplyMarkup,
+  doctorMiniAppUrl,
+  resetDoctorBotUsernameCache,
+  resolveDoctorBotUsername,
   sendDoctorTelegramMessage,
+  setupDoctorBotWebhook,
+  webAppUrlFromEnv,
+  type DoctorMiniAppTab,
+  type DoctorTelegramReplyMarkup,
   type DoctorTelegramSendResult,
 } from "./doctor-telegram.js";
 export {

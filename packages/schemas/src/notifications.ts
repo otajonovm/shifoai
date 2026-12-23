@@ -34,6 +34,19 @@ export const notificationTestResponseSchema = z.strictObject({
 });
 export type NotificationTestResponse = z.infer<typeof notificationTestResponseSchema>;
 
+export const doctorBotLinkStatusSchema = z.strictObject({
+  configured: z.boolean(),
+  botUsername: z.string().nullable(),
+  linked: z.boolean(),
+  chatId: z.string().nullable(),
+  deepLink: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+});
+export type DoctorBotLinkStatus = z.infer<typeof doctorBotLinkStatusSchema>;
+
+export const doctorBotUnlinkResponseSchema = doctorBotLinkStatusSchema;
+export type DoctorBotUnlinkResponse = DoctorBotLinkStatus;
+
 export const notificationDeliverySchema = z.strictObject({
   id: z.string().min(1),
   eventType: notificationEventTypeSchema,

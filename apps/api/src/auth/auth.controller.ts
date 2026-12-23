@@ -14,10 +14,12 @@ import {
   authLogoutResponseSchema,
   authMeResponseSchema,
   authSessionSchema,
+  telegramMiniAppLoginRequestSchema,
   type AuthLoginRequest,
   type AuthLogoutResponse,
   type AuthMeResponse,
   type AuthSession,
+  type TelegramMiniAppLoginRequest,
 } from "@shifoai/schemas";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { AuthService } from "./auth.service.js";
@@ -42,6 +44,13 @@ export class AuthController {
       expiresIn: session.expiresIn,
       user: session.user,
     });
+  }
+
+  @Post("telegram-mini-app")
+  async telegramMiniApp(
+    @Body(new ZodPipe(telegramMiniAppLoginRequestSchema)) body: TelegramMiniAppLoginRequest,
+  ): Promise<AuthSession> {
+    return authSessionSchema.parse(await this.auth.loginTelegramMiniApp(body.initData));
   }
 
   @Post("refresh")

@@ -44,10 +44,20 @@ Health:
 ## Doctor bot
 
 1. Create a Telegram bot → put token in `DOCTOR_BOT_TOKEN`
-2. Message the bot, read `chat_id`, save in **Sozlamalar → Bildirishnomalar va AI**
-3. Toggle `Yangi qabul` / `Shifokorga uzatish` / `103` and use **Test xabar yuborish**
+2. Optionally set `DOCTOR_BOT_USERNAME` and `DOCTOR_BOT_WEBHOOK_SECRET`
+3. Point `API_PUBLIC_URL` and `WEB_APP_URL` at the public API and web origins
+4. Register the webhook and Mini App menu button:
 
-Worker consumes BullMQ queue `doctor-notifications` with exponential backoff. Missing token/chat id marks deliveries `SKIPPED` (no crash).
+```bash
+pnpm doctor-bot:setup
+```
+
+This calls Telegram `setWebhook` for `/webhooks/doctor-telegram` and `setChatMenuButton` for `${WEB_APP_URL}/tg`.
+
+5. In the cabinet, open **Sozlamalar → Bildirishnomalar va AI** and tap **Telegram botni ulash**
+6. Toggle `Yangi qabul` / `Shifokorga uzatish` / `103` and use **Test xabar yuborish**
+
+Manual `chat_id` remains available as a fallback. Worker consumes BullMQ queue `doctor-notifications` with exponential backoff. Missing token/chat id marks deliveries `SKIPPED` (no crash).
 
 ## Backups
 

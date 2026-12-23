@@ -130,6 +130,17 @@ it("documents RLS and the shifo_admin role", () => {
     "GRANT EXECUTE ON FUNCTION telegram_lookup_connect_token(text) TO shifo_app",
   );
   expect(lookup).not.toContain("BYPASSRLS");
+  const doctorBotLookup = readPackageFile(
+    "prisma/migrations/20261223150000_doctor_bot_lookup/migration.sql",
+  );
+  expect(doctorBotLookup).toContain("SECURITY DEFINER");
+  expect(doctorBotLookup).toContain("doctor_bot_lookup_link_token");
+  expect(doctorBotLookup).toContain("doctor_bot_lookup_telegram_user");
+  expect(doctorBotLookup).toContain("doctor_bot_lookup_chat");
+  expect(doctorBotLookup).toContain(
+    "GRANT EXECUTE ON FUNCTION doctor_bot_lookup_link_token(text) TO shifo_app",
+  );
+  expect(doctorBotLookup).not.toContain("BYPASSRLS");
   expect(modelBlock(schema, "Conversation")).toMatch(/status\s+ConversationStatus/);
   expect(modelBlock(schema, "Message")).toMatch(/senderType\s+MessageSenderType/);
 });

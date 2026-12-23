@@ -1,0 +1,187 @@
+.shifo-mini {
+  min-height: 100dvh;
+  background: #f8fafc;
+  color: #0f172a;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.shifo-mini-top {
+  background: #16447f;
+  color: #fff;
+  padding: 14px 16px 12px;
+}
+
+.shifo-mini-top p {
+  margin: 0;
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+.shifo-mini-top h1 {
+  margin: 2px 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.shifo-mini-body {
+  flex: 1;
+  padding: 12px 12px calc(84px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shifo-mini-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shifo-mini-kpi {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.shifo-mini-kpi span {
+  display: block;
+  color: #475569;
+  font-size: 0.72rem;
+}
+
+.shifo-mini-kpi strong {
+  font-size: 1.15rem;
+  color: #16447f;
+}
+
+.shifo-mini-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.shifo-mini-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.shifo-mini-row:last-child {
+  border-bottom: 0;
+}
+
+.shifo-mini-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.shifo-mini-row-main strong,
+.shifo-mini-row-main span {
+  display: block;
+}
+
+.shifo-mini-row-main span {
+  color: #475569;
+  font-size: 0.85rem;
+}
+
+.shifo-mini-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.shifo-mini-actions .shifo-button {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 0.85rem;
+}
+
+.shifo-mini-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  background: #fff;
+  border-top: 1px solid #e2e8f0;
+  padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+}
+
+.shifo-mini-nav button {
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 0.68rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+}
+
+.shifo-mini-nav button[aria-current="page"] {
+  color: #16447f;
+  font-weight: 700;
+}
+
+.shifo-mini-empty,
+.shifo-mini-gate {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px 16px;
+  text-align: center;
+}
+
+.shifo-mini-gate {
+  margin: 24px 16px;
+}
+
+.shifo-mini-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52dvh;
+  overflow: auto;
+}
+
+.shifo-mini-bubble {
+  max-width: 86%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #e7eef7;
+}
+
+.shifo-mini-bubble-out {
+  align-self: flex-end;
+  background: #e3f5ea;
+}
+
+.shifo-mini-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  background: #e7eef7;
+  color: #16447f;
+}
+
+.shifo-mini-chip-ig {
+  background: #fce7f3;
+  color: #9d174d;
+}
+
+.shifo-mini-date {
+  width: 100%;
+}
