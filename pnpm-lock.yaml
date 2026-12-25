@@ -218,6 +218,9 @@ importers:
       '@shifoai/db':
         specifier: workspace:*
         version: link:../db
+      '@shifoai/schemas':
+        specifier: workspace:*
+        version: link:../schemas
     devDependencies:
       '@shifoai/config':
         specifier: workspace:*

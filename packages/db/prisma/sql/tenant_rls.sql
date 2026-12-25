@@ -19,5 +19,6 @@ CREATE POLICY patients_tenant_isolation ON patients
 --   resolve_doctor_by_tg_id(tg_user_id)
 -- refresh_tokens, telegram_link_tokens, appointments, channel_accounts,
 -- channel_identities, conversations, messages, drafts, import_rows,
--- outbox_events, ai_runs, audit_logs, clinic_style_profiles, instagram_connections.
+-- outbox_events, ai_runs, audit_logs, clinic_style_profiles, instagram_connections,
+-- doctor_bot_pending_actions.
 -- platform_admins: deny-all policy for shifo_app.

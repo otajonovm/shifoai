@@ -36,6 +36,29 @@ describe("sendDoctorTelegramMessage", () => {
     );
     expect(JSON.stringify(body)).not.toMatch(/\+998/);
   });
+
+  it("logs a structured warning without tokens when Telegram returns non-OK", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fetchFn = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ ok: false, description: "Forbidden: bot was blocked by the user" }), {
+          status: 403,
+        }),
+    );
+    const result = await sendDoctorTelegramMessage({
+      token: "doctor-token-secret",
+      chatId: "1001",
+      text: "Salom",
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    expect(result.status).toBe("failed");
+    expect(warn).toHaveBeenCalledWith(
+      "[doctor-bot] telegram request failed",
+      expect.objectContaining({ method: "sendMessage", status: 403 }),
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("doctor-token-secret");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("Salom");
+  });
 });
 
 describe("doctor bot helpers", () => {
@@ -65,5 +88,10 @@ describe("doctor bot helpers", () => {
     });
     expect(parseDoctorBotCallback("v1:att:appt01keldi0001:delete")).toBeNull();
     expect(parseDoctorBotCallback("patient:+998901112233")).toBeNull();
+    expect(parseDoctorBotCallback("v1:pend:pabc123def4567890abcd:ok")).toEqual({
+      kind: "pending",
+      pendingId: "pabc123def4567890abcd",
+      action: "confirm",
+    });
   });
 });

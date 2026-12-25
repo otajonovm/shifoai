@@ -97,6 +97,7 @@ export async function sendDoctorTelegramMessage(params: {
     }
     const response = await telegramApi(token, "sendMessage", payload, fetchFn);
     if (!response.ok) {
+      logTelegramFailure("sendMessage", response.status, response.json);
       return {
         status: "failed",
         reason: `Telegram HTTP ${response.status}${response.text ? `: ${response.text.slice(0, 200)}` : ""}`,
@@ -109,6 +110,22 @@ export async function sendDoctorTelegramMessage(params: {
       reason: error instanceof Error ? error.message : "Telegram send failed",
     };
   }
+}
+
+function logTelegramFailure(method: string, status: number, json: unknown): void {
+  const description =
+    json &&
+    typeof json === "object" &&
+    json !== null &&
+    "description" in json &&
+    typeof (json as { description?: unknown }).description === "string"
+      ? (json as { description: string }).description.slice(0, 180)
+      : undefined;
+  console.warn("[doctor-bot] telegram request failed", {
+    method,
+    status,
+    ...(description ? { description } : {}),
+  });
 }
 
 export async function answerDoctorCallbackQuery(params: {
@@ -133,6 +150,7 @@ export async function answerDoctorCallbackQuery(params: {
       fetchFn,
     );
     if (!response.ok) {
+      logTelegramFailure("answerCallbackQuery", response.status, response.json);
       return {
         status: "failed",
         reason: `Telegram HTTP ${response.status}${response.text ? `: ${response.text.slice(0, 200)}` : ""}`,
@@ -176,6 +194,7 @@ export async function editDoctorTelegramMessage(params: {
     }
     const response = await telegramApi(token, "editMessageText", payload, fetchFn);
     if (!response.ok) {
+      logTelegramFailure("editMessageText", response.status, response.json);
       return {
         status: "failed",
         reason: `Telegram HTTP ${response.status}${response.text ? `: ${response.text.slice(0, 200)}` : ""}`,
@@ -214,6 +233,7 @@ export async function setDoctorChatMenuButton(params: {
     }
     const response = await telegramApi(token, "setChatMenuButton", payload, fetchFn);
     if (!response.ok) {
+      logTelegramFailure("setChatMenuButton", response.status, response.json);
       return {
         status: "failed",
         reason: `Telegram HTTP ${response.status}${response.text ? `: ${response.text.slice(0, 200)}` : ""}`,
@@ -226,6 +246,122 @@ export async function setDoctorChatMenuButton(params: {
       reason: error instanceof Error ? error.message : "Telegram menu button failed",
     };
   }
+}
+
+export async function sendDoctorChatAction(params: {
+  token: string | null | undefined;
+  chatId: string | null | undefined;
+  action?: "typing";
+  fetchFn?: typeof fetch;
+}): Promise<DoctorTelegramSendResult> {
+  const token = params.token?.trim() ?? "";
+  const chatId = params.chatId?.trim() ?? "";
+  if (!token || !chatId) {
+    return {
+      status: "skipped",
+      reason: !token ? "DOCTOR_BOT_TOKEN not configured" : "doctorTelegramChatId not configured",
+    };
+  }
+  const fetchFn = params.fetchFn ?? fetch;
+  try {
+    const response = await telegramApi(
+      token,
+      "sendChatAction",
+      { chat_id: chatId, action: params.action ?? "typing" },
+      fetchFn,
+    );
+    if (!response.ok) {
+      logTelegramFailure("sendChatAction", response.status, response.json);
+      return {
+        status: "failed",
+        reason: `Telegram HTTP ${response.status}`,
+      };
+    }
+    return { status: "sent" };
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: error instanceof Error ? error.message : "Telegram chat action failed",
+    };
+  }
+}
+
+export interface DoctorTelegramFile {
+  filePath: string;
+  fileSize: number | null;
+}
+
+export async function getDoctorTelegramFile(params: {
+  token: string | null | undefined;
+  fileId: string;
+  fetchFn?: typeof fetch;
+}): Promise<DoctorTelegramFile | null> {
+  const token = params.token?.trim() ?? "";
+  if (!token || !params.fileId.trim()) return null;
+  const fetchFn = params.fetchFn ?? fetch;
+  try {
+    const response = await telegramApi(token, "getFile", { file_id: params.fileId }, fetchFn);
+    if (!response.ok) {
+      logTelegramFailure("getFile", response.status, response.json);
+      return null;
+    }
+    const result =
+      response.json &&
+      typeof response.json === "object" &&
+      response.json !== null &&
+      "result" in response.json
+        ? (response.json as { result?: { file_path?: unknown; file_size?: unknown } }).result
+        : undefined;
+    const filePath = typeof result?.file_path === "string" ? result.file_path : "";
+    if (!filePath) return null;
+    return {
+      filePath,
+      fileSize: typeof result?.file_size === "number" ? result.file_size : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function downloadDoctorTelegramFile(params: {
+  token: string | null | undefined;
+  filePath: string;
+  fetchFn?: typeof fetch;
+}): Promise<Uint8Array | null> {
+  const token = params.token?.trim() ?? "";
+  const filePath = params.filePath.replace(/^\/+/, "");
+  if (!token || !filePath) return null;
+  const fetchFn = params.fetchFn ?? fetch;
+  try {
+    const response = await fetchFn(
+      `https://api.telegram.org/file/bot${encodeURIComponent(token)}/${filePath}`,
+    );
+    if (!response.ok) {
+      logTelegramFailure("downloadFile", response.status, null);
+      return null;
+    }
+    const buffer = new Uint8Array(await response.arrayBuffer());
+    return buffer;
+  } catch {
+    return null;
+  }
+}
+
+export function doctorConfirmKeyboard(pendingId: string, language: "uz" | "ru" = "uz"): TelegramInlineKeyboardMarkup {
+  return {
+    inline_keyboard: [
+      [
+        {
+          text: language === "ru" ? "✅ Подтвердить" : "✅ Tasdiqlash",
+          callback_data: `v1:pend:${pendingId}:ok`,
+        },
+        {
+          text: language === "ru" ? "❌ Отмена" : "❌ Bekor qilish",
+          callback_data: `v1:pend:${pendingId}:no`,
+        },
+      ],
+    ],
+  };
 }
 
 export async function resolveDoctorBotUsername(params: {

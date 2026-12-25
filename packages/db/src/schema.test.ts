@@ -92,6 +92,21 @@ it("documents RLS and the shifo_admin role", () => {
   expect(schema).toContain('@@map("channel_connections")');
   expect(schema).toContain('@@map("clinic_style_profiles")');
   expect(schema).toContain('@@map("instagram_connections")');
+  expect(schema).toContain('@@map("doctor_bot_pending_actions")');
+  expect(modelBlock(schema, "DoctorBotPendingAction")).toMatch(/telegramUserId\s+BigInt/);
+  expect(modelBlock(schema, "DoctorBotPendingAction")).toMatch(/expiresAt\s+DateTime/);
+  expect(modelBlock(schema, "DoctorBotPendingAction")).toMatch(/consumedAt\s+DateTime\?/);
+  const pendingMigration = readPackageFile(
+    "prisma/migrations/20261225100000_doctor_bot_pending_actions/migration.sql",
+  );
+  expect(pendingMigration).toContain("doctor_bot_pending_actions");
+  expect(pendingMigration).toContain("FORCE ROW LEVEL SECURITY");
+  expect(pendingMigration).toContain("doctor_bot_pending_actions_tenant_isolation");
+  expect(pendingMigration).toContain(
+    "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE doctor_bot_pending_actions TO shifo_app",
+  );
+  expect(pendingMigration).not.toContain("BYPASSRLS");
+  expect(adminSql).toContain("doctor_bot_pending_actions");
   expect(modelBlock(schema, "InstagramConnection")).toMatch(/accessTokenEnc\s+String\?/);
   expect(modelBlock(schema, "InstagramConnection")).toMatch(/igAccountId\s+String/);
   const instagramMigration = readPackageFile(

@@ -12,11 +12,15 @@ export {
   doctorBotTokenFromEnv,
   doctorBotUsernameFromEnv,
   doctorBotWebhookSecretFromEnv,
+  doctorConfirmKeyboard,
   doctorMiniAppKeyboard,
+  downloadDoctorTelegramFile,
   editDoctorTelegramMessage,
+  getDoctorTelegramFile,
   miniAppUrl,
   resetDoctorBotUsernameCache,
   resolveDoctorBotUsername,
+  sendDoctorChatAction,
   sendDoctorTelegramMessage,
   setDoctorChatMenuButton,
   webAppUrlFromEnv,
@@ -29,18 +33,45 @@ export {
   DOCTOR_BOT_UPDATE_DEDUPE_TTL_SECONDS,
   TELEGRAM_LINK_TOKEN_TTL_MS,
   hashTelegramLinkToken,
+  doctorVoiceAttachment,
+  DOCTOR_VOICE_MAX_BYTES,
+  DOCTOR_VOICE_MAX_SECONDS,
+  isSlashCommand,
   isTodayCommand,
   parseDoctorBotCallback,
   parseDoctorBotUpdate,
   startPayload,
   verifyDoctorBotWebhookSecret,
+  type DoctorBotAudio,
   type DoctorBotCallback,
   type DoctorBotCallbackQuery,
   type DoctorBotMessage,
   type DoctorBotTelegramUser,
   type DoctorBotUpdate,
+  type DoctorBotVoice,
 } from "./doctor-bot.js";
 export { handleDoctorBotUpdate } from "./doctor-bot-handler.js";
+export {
+  detectDoctorLanguage,
+  doctorCopy,
+  missingFieldsReply,
+} from "./doctor-command-copy.js";
+export {
+  applyDoctorPendingPayload,
+  executeDoctorCommand,
+} from "./doctor-command-exec.js";
+export {
+  buildDoctorCommandSystemPrompt,
+  geminiApiKeyFromEnv,
+  parseDoctorCommandWithGemini,
+  type DoctorCommandParser,
+} from "./doctor-command-parse.js";
+export {
+  DOCTOR_PENDING_TTL_MS,
+  MemoryDoctorPendingStore,
+  PrismaDoctorPendingStore,
+  type DoctorPendingStore,
+} from "./doctor-pending.js";
 export {
   evaluateAiGuard,
   startOfClinicDayUtc,
