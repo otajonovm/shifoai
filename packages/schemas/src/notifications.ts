@@ -7,11 +7,17 @@ export const notificationEventTypeSchema = z.enum([
 ]);
 export type NotificationEventType = z.infer<typeof notificationEventTypeSchema>;
 
+const digestTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 export const notificationSettingsSchema = z.strictObject({
   doctorTelegramChatId: z.string().nullable(),
   notifyOnBooking: z.boolean(),
   notifyOnHandoff: z.boolean(),
   notifyOnEmergency: z.boolean(),
+  notifyMorningDigest: z.boolean(),
+  notifyEveningDigest: z.boolean(),
+  morningDigestTime: digestTimeSchema,
+  eveningDigestTime: digestTimeSchema,
   aiEnabled: z.boolean(),
   dailyAiRunLimit: z.number().int().min(0),
 });
@@ -22,6 +28,10 @@ export const notificationSettingsUpdateSchema = z.strictObject({
   notifyOnBooking: z.boolean().optional(),
   notifyOnHandoff: z.boolean().optional(),
   notifyOnEmergency: z.boolean().optional(),
+  notifyMorningDigest: z.boolean().optional(),
+  notifyEveningDigest: z.boolean().optional(),
+  morningDigestTime: digestTimeSchema.optional(),
+  eveningDigestTime: digestTimeSchema.optional(),
   aiEnabled: z.boolean().optional(),
   dailyAiRunLimit: z.number().int().min(0).max(100_000).optional(),
 });

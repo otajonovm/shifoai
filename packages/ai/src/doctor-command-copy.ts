@@ -110,6 +110,8 @@ const MISSING_UZ: Record<string, string> = {
   serviceName: "xizmat",
   status: "holat",
   query: "qidiruv",
+  paidAmountUzs: "to'langan summa",
+  debtAmountUzs: "qarz",
 };
 
 const MISSING_RU: Record<string, string> = {
@@ -122,6 +124,8 @@ const MISSING_RU: Record<string, string> = {
   serviceName: "услуга",
   status: "статус",
   query: "запрос",
+  paidAmountUzs: "оплаченная сумма",
+  debtAmountUzs: "долг",
 };
 
 export function missingFieldsReply(

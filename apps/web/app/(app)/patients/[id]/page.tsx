@@ -9,6 +9,7 @@ import { UI_STATUS_LABEL } from "@shifoai/schemas";
 import { Badge, Button, Field, Textarea } from "@shifoai/ui";
 import { ApiError } from "@shifoai/api-client";
 import { AppShell } from "../../../../components/app-shell";
+import { AppointmentCheckout } from "../../../../components/appointment-checkout";
 import { AppointmentForm } from "../../../../components/appointment-form";
 import { PatientForm } from "../../../../components/patient-form";
 import { useToast } from "../../../../components/use-toast";
@@ -17,6 +18,7 @@ import { formatTashkentTime } from "../../../../lib/appointment-time";
 import { formatTashkentDateCompact } from "../../../../lib/date-uz";
 import { patientInitials } from "../../../../lib/patient-greeting";
 import { formatUzPhoneDisplay } from "../../../../lib/phone-uz";
+import { formatUzs } from "../../../../lib/format";
 
 type TabId = "asosiy" | "tashriflar" | "izohlar";
 
@@ -39,6 +41,7 @@ export default function PatientDetailPage() {
   const [apptOpen, setApptOpen] = useState(false);
   const [noteBody, setNoteBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checkout, setCheckout] = useState<Appointment | null>(null);
 
   const reload = useCallback(async (): Promise<void> => {
     setDetail(await api.getPatient(patientId));
@@ -273,8 +276,48 @@ export default function PatientDetailPage() {
                         {formatTashkentTime(visit.startAt)}
                       </strong>
                       <span className="shifo-muted">{visit.serviceName ?? "Xizmat"}</span>
+                      <span className="shifo-visit-money">
+                        To&apos;langan {formatUzs(visit.paidAmountUzs ?? 0)}
+                        {(visit.debtAmountUzs ?? 0) > 0
+                          ? ` · Qarz ${formatUzs(visit.debtAmountUzs)}`
+                          : ""}
+                      </span>
+                      {visit.clinicalNote ? (
+                        <span className="shifo-muted">Shifokor izohi: {visit.clinicalNote}</span>
+                      ) : null}
                     </div>
-                    <Badge tone={visit.status}>{UI_STATUS_LABEL[visit.status]}</Badge>
+                    <div className="shifo-stack">
+                      <Badge tone={visit.status}>{UI_STATUS_LABEL[visit.status]}</Badge>
+                      {visit.status !== "bekor" ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="shifo-button-sm"
+                          onClick={() => setCheckout(visit)}
+                        >
+                          To&apos;lov
+                        </Button>
+                      ) : null}
+                      {(visit.debtAmountUzs ?? 0) > 0 ? (
+                        <Button
+                          type="button"
+                          className="shifo-button-sm"
+                          onClick={() => {
+                            void (async () => {
+                              try {
+                                await api.settleAppointmentDebt(visit.id);
+                                await reloadVisits();
+                                show("success", "Qarz to'landi.");
+                              } catch {
+                                show("danger", "Qarzni yopib bo'lmadi.");
+                              }
+                            })();
+                          }}
+                        >
+                          To&apos;landi
+                        </Button>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -343,6 +386,25 @@ export default function PatientDetailPage() {
         onSaved={async () => {
           show("success", "Qabul qo‘shildi.");
           await reloadVisits();
+        }}
+      />
+      <AppointmentCheckout
+        appointment={checkout}
+        open={Boolean(checkout)}
+        onClose={() => setCheckout(null)}
+        onSave={async (input) => {
+          if (!checkout) return;
+          try {
+            await api.checkoutAppointment(checkout.id, {
+              ...input,
+              complete: checkout.status !== "keldi",
+            });
+            await reloadVisits();
+            show("success", "To'lov saqlandi.");
+          } catch {
+            show("danger", "To'lovni saqlab bo'lmadi.");
+            throw new Error("checkout failed");
+          }
         }}
       />
     </AppShell>

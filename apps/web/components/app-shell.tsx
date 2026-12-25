@@ -10,7 +10,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Settings,
-  Undo2,
+  ChartColumn,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -24,25 +24,27 @@ interface NavEntry {
 }
 
 const SIDEBAR_NAV: NavEntry[] = [
-  { href: "/", label: "Bosh sahifa", icon: Home },
+  { href: "/", label: "Bugun", icon: Home },
   { href: "/calendar", label: "Kalendar", icon: CalendarDays },
   { href: "/patients", label: "Bemorlar", icon: Users },
   { href: "/chats", label: "Chatlar", icon: MessageCircle },
+  { href: "/reports", label: "Hisobotlar", icon: ChartColumn },
   { href: "/settings", label: "Sozlamalar", icon: Settings },
 ];
 
 const BOTTOM_NAV: NavEntry[] = [
-  { href: "/", label: "Bosh sahifa", icon: Home },
+  { href: "/", label: "Bugun", icon: Home },
   { href: "/calendar", label: "Kalendar", icon: CalendarDays },
+  { href: "/reports", label: "Hisobotlar", icon: ChartColumn },
   { href: "/chats", label: "Chatlar", icon: MessageCircle },
-  { href: "/return", label: "Return", icon: Undo2 },
   { href: "/settings", label: "Ko'proq", icon: MoreHorizontal },
 ];
 
 const TELEGRAM_NAV: NavEntry[] = [
   { href: "/", label: "Bugun", icon: Home },
-  { href: "/chats", label: "Chatlar", icon: MessageCircle },
   { href: "/patients", label: "Bemorlar", icon: Users },
+  { href: "/reports", label: "Hisobotlar", icon: ChartColumn },
+  { href: "/chats", label: "Chatlar", icon: MessageCircle },
   { href: "/settings", label: "Sozlamalar", icon: Settings },
 ];
 

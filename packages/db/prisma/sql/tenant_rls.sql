@@ -20,5 +20,7 @@ CREATE POLICY patients_tenant_isolation ON patients
 -- refresh_tokens, telegram_link_tokens, appointments, channel_accounts,
 -- channel_identities, conversations, messages, drafts, import_rows,
 -- outbox_events, ai_runs, audit_logs, clinic_style_profiles, instagram_connections,
--- doctor_bot_pending_actions.
+-- doctor_bot_pending_actions, digest_deliveries.
+-- Digest fan-out uses SECURITY DEFINER list_doctor_digest_targets()
+-- which returns clinic/user/chat ids and digest flags only.
 -- platform_admins: deny-all policy for shifo_app.

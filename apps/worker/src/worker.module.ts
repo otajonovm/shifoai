@@ -4,6 +4,7 @@ import { UnconfiguredLlmAdapter, UnconfiguredSttAdapter } from "@shifoai/ai";
 import { createPrismaClient } from "@shifoai/db";
 import { ChannelOutboundProcessor } from "./channel-outbound.processor.js";
 import { DoctorBotInboundProcessor } from "./doctor-bot-inbound.processor.js";
+import { DoctorDigestsProcessor } from "./doctor-digests.processor.js";
 import { DoctorNotificationsProcessor } from "./doctor-notifications.processor.js";
 import { PRISMA } from "./prisma.js";
 import { WORKER_QUEUES } from "./queues.js";
@@ -23,7 +24,9 @@ export const workerAdapters = {
       ...WORKER_QUEUES.map((name) => ({
         name,
         defaultJobOptions:
-          name === "doctor-notifications" || name === "doctor-bot-inbound"
+          name === "doctor-notifications" ||
+          name === "doctor-bot-inbound" ||
+          name === "doctor-digests"
             ? {
                 attempts: 5,
                 backoff: { type: "exponential" as const, delay: 2_000 },
@@ -45,6 +48,7 @@ export const workerAdapters = {
     },
     DoctorNotificationsProcessor,
     DoctorBotInboundProcessor,
+    DoctorDigestsProcessor,
     ChannelOutboundProcessor,
   ],
 })

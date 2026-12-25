@@ -407,6 +407,12 @@ export function doctorMiniAppKeyboard(webAppUrl: string, path = "/"): TelegramIn
   };
 }
 
+export function doctorReportsKeyboard(webAppUrl: string): TelegramInlineKeyboardMarkup {
+  return {
+    inline_keyboard: [[{ text: "Hisobotlarni ochish", web_app: { url: miniAppUrl(webAppUrl, "/reports") } }]],
+  };
+}
+
 export function doctorAlertKeyboard(params: {
   webAppUrl: string;
   eventType: "NEW_AI_BOOKING" | "HANDOFF_REQUESTED" | "EMERGENCY_103";

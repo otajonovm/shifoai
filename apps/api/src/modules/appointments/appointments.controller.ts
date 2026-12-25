@@ -1,17 +1,21 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import {
+  appointmentCheckoutSchema,
   appointmentCreateSchema,
   appointmentListQuerySchema,
   appointmentListResponseSchema,
   appointmentSchema,
+  appointmentSettleDebtSchema,
   appointmentStatusUpdateSchema,
   appointmentUpdateSchema,
   availableSlotsQuerySchema,
   availableSlotsResponseSchema,
   todayDashboardResponseSchema,
   type Appointment,
+  type AppointmentCheckout,
   type AppointmentCreate,
   type AppointmentListResponse,
+  type AppointmentSettleDebt,
   type AppointmentStatusUpdate,
   type AppointmentUpdate,
   type AvailableSlotsResponse,
@@ -90,6 +94,28 @@ export class AppointmentsController {
   ): Promise<Appointment> {
     return appointmentSchema.parse(
       await this.appointments.updateStatus(tenant.clinicId, tenant.userId, id, body),
+    );
+  }
+
+  @Patch("appointments/:id/checkout")
+  async checkout(
+    @CurrentTenant() tenant: TenantContext,
+    @Param("id") id: string,
+    @Body(new ZodPipe(appointmentCheckoutSchema)) body: AppointmentCheckout,
+  ): Promise<Appointment> {
+    return appointmentSchema.parse(
+      await this.appointments.checkout(tenant.clinicId, tenant.userId, id, body),
+    );
+  }
+
+  @Post("appointments/:id/settle-debt")
+  async settleDebt(
+    @CurrentTenant() tenant: TenantContext,
+    @Param("id") id: string,
+    @Body(new ZodPipe(appointmentSettleDebtSchema)) body: AppointmentSettleDebt,
+  ): Promise<Appointment> {
+    return appointmentSchema.parse(
+      await this.appointments.settleDebt(tenant.clinicId, tenant.userId, id, body),
     );
   }
 }

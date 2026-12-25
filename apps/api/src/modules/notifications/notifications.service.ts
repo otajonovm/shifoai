@@ -48,6 +48,10 @@ export class NotificationsService {
       notifyOnBooking: clinic.notifyOnBooking,
       notifyOnHandoff: clinic.notifyOnHandoff,
       notifyOnEmergency: clinic.notifyOnEmergency,
+      notifyMorningDigest: clinic.notifyMorningDigest,
+      notifyEveningDigest: clinic.notifyEveningDigest,
+      morningDigestTime: clinic.morningDigestTime,
+      eveningDigestTime: clinic.eveningDigestTime,
       aiEnabled: clinic.aiEnabled,
       dailyAiRunLimit: clinic.dailyAiRunLimit,
     };
@@ -74,6 +78,18 @@ export class NotificationsService {
           ...(input.notifyOnEmergency !== undefined
             ? { notifyOnEmergency: input.notifyOnEmergency }
             : {}),
+          ...(input.notifyMorningDigest !== undefined
+            ? { notifyMorningDigest: input.notifyMorningDigest }
+            : {}),
+          ...(input.notifyEveningDigest !== undefined
+            ? { notifyEveningDigest: input.notifyEveningDigest }
+            : {}),
+          ...(input.morningDigestTime !== undefined
+            ? { morningDigestTime: input.morningDigestTime }
+            : {}),
+          ...(input.eveningDigestTime !== undefined
+            ? { eveningDigestTime: input.eveningDigestTime }
+            : {}),
           ...(input.aiEnabled !== undefined ? { aiEnabled: input.aiEnabled } : {}),
           ...(input.dailyAiRunLimit !== undefined
             ? { dailyAiRunLimit: input.dailyAiRunLimit }
@@ -98,6 +114,10 @@ export class NotificationsService {
       notifyOnBooking: clinic.notifyOnBooking,
       notifyOnHandoff: clinic.notifyOnHandoff,
       notifyOnEmergency: clinic.notifyOnEmergency,
+      notifyMorningDigest: clinic.notifyMorningDigest,
+      notifyEveningDigest: clinic.notifyEveningDigest,
+      morningDigestTime: clinic.morningDigestTime,
+      eveningDigestTime: clinic.eveningDigestTime,
       aiEnabled: clinic.aiEnabled,
       dailyAiRunLimit: clinic.dailyAiRunLimit,
     };

@@ -24,6 +24,9 @@ type AppointmentRow = {
   endsAt: Date | null;
   bufferMinutes: number;
   status: "scheduled" | "confirmed" | "completed" | "cancelled" | "no_show";
+  paidAmountUzs: number;
+  debtAmountUzs: number;
+  clinicalNote: string | null;
   patient: { fullName: string; phoneE164: string | null };
   service: { name: string; durationMinutes: number } | null;
 };
@@ -76,6 +79,9 @@ function createClinicPrisma(overrides?: {
       endsAt: new Date("2026-12-25T05:30:00.000Z"),
       bufferMinutes: 5,
       status: "confirmed",
+      paidAmountUzs: 0,
+      debtAmountUzs: 0,
+      clinicalNote: null,
       patient: { fullName: "Alisher Karimov", phoneE164: "+998901234567" },
       service: { name: "Plomba", durationMinutes: 30 },
     },
@@ -154,6 +160,9 @@ function createClinicPrisma(overrides?: {
           endsAt: data["endsAt"] as Date,
           bufferMinutes: Number(data["bufferMinutes"] ?? 5),
           status: "scheduled",
+          paidAmountUzs: 0,
+          debtAmountUzs: 0,
+          clinicalNote: null,
           patient: patients.find((item) => item.id === data["patientId"]) ?? {
             fullName: "Yangi",
             phoneE164: null,
@@ -719,6 +728,156 @@ describe("parseDoctorCommandWithGemini", () => {
     expect(body.systemInstruction.parts[0].text).toContain("Asia/Tashkent");
     expect(body.systemInstruction.parts[0].text).toContain("Plomba");
     expect(JSON.stringify(body)).not.toContain("gemini-secret-key");
+  });
+});
+
+describe("voice checkout and debt commands", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks to confirm visit checkout, then saves payment on tasdiqlash", async () => {
+    const prisma = createClinicPrisma();
+    const fetchFn = telegramFetch();
+    const pendingStore = new MemoryDoctorPendingStore();
+    await handleDoctorBotUpdate({
+      prisma,
+      update: {
+        update_id: 80,
+        message: {
+          message_id: 40,
+          text: "Alisher aka tugadi, 450 ming to'ladi, 150 ming qarz qoldi, 36-tishga plomba qo'ydim",
+          chat: { id: CHAT_ID },
+          from: { id: TELEGRAM_USER_ID },
+        },
+      },
+      token: BOT_TOKEN,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      pendingStore,
+      parseCommand: async () => ({
+        language: "uz",
+        transcript:
+          "Alisher aka tugadi, 450 ming to'ladi, 150 ming qarz qoldi, 36-tishga plomba qo'ydim",
+        intent: "complete_visit",
+        missing: [],
+        args: {
+          patientName: "Alisher",
+          paidAmountUzs: 450000,
+          debtAmountUzs: 150000,
+          clinicalNote: "36-tishga plomba qo'ydim",
+        },
+      }),
+    });
+    const confirm = sentPayloads(fetchFn)[0];
+    expect(confirm?.text).toContain("Alisher Karimov");
+    expect(confirm?.text).toContain("450 000 so'm");
+    expect(confirm?.text).toContain("150 000 so'm");
+    expect(JSON.stringify(confirm?.reply_markup)).toContain("Tasdiqlash");
+
+    const markup = JSON.stringify(confirm?.reply_markup ?? {});
+    const pendingId = /v1:pend:([A-Za-z0-9_-]+):ok/.exec(markup)?.[1] ?? "";
+    const stored = await pendingStore.get(CLINIC_ID, pendingId);
+    expect(stored?.payload.completeVisit?.paidAmountUzs).toBe(450000);
+
+    fetchFn.mockClear();
+    await handleDoctorBotUpdate({
+      prisma,
+      update: {
+        update_id: 81,
+        callback_query: {
+          id: "cb-checkout",
+          data: `v1:pend:${stored!.id}:ok`,
+          from: { id: TELEGRAM_USER_ID },
+          message: {
+            message_id: 40,
+            text: confirm?.text,
+            chat: { id: CHAT_ID },
+          },
+        },
+      },
+      token: BOT_TOKEN,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      pendingStore,
+    });
+    expect(prisma.__appointments[0]?.status).toBe("completed");
+    expect(prisma.__appointments[0]?.paidAmountUzs).toBe(450000);
+    expect(prisma.__appointments[0]?.debtAmountUzs).toBe(150000);
+  });
+
+  it("replies immediately with cashbox and debtors without confirmation", async () => {
+    const prisma = createClinicPrisma({
+      appointments: [
+        {
+          id: APPT_ID,
+          clinicId: CLINIC_ID,
+          patientId: PATIENT_ID,
+          serviceId: SERVICE_ID,
+          startsAt: new Date("2026-12-25T05:00:00.000Z"),
+          endsAt: new Date("2026-12-25T05:30:00.000Z"),
+          bufferMinutes: 5,
+          status: "completed",
+          paidAmountUzs: 450000,
+          debtAmountUzs: 150000,
+          clinicalNote: null,
+          patient: { fullName: "Alisher Karimov", phoneE164: "+998901234567" },
+          service: { name: "Plomba", durationMinutes: 30 },
+        },
+      ],
+    });
+    const fetchFn = telegramFetch();
+    await handleDoctorBotUpdate({
+      prisma,
+      update: {
+        update_id: 82,
+        message: {
+          message_id: 41,
+          text: "Bugungi kassa qancha?",
+          chat: { id: CHAT_ID },
+          from: { id: TELEGRAM_USER_ID },
+        },
+      },
+      token: BOT_TOKEN,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      pendingStore: new MemoryDoctorPendingStore(),
+      now: new Date("2026-12-25T06:00:00.000Z"),
+      parseCommand: async () => ({
+        language: "uz",
+        transcript: "Bugungi kassa qancha?",
+        intent: "revenue_report",
+        missing: [],
+        args: { period: "today" },
+      }),
+    });
+    expect(sentTexts(fetchFn)[0]).toContain("Kassa");
+    expect(sentTexts(fetchFn)[0]).toContain("450 000 so'm");
+    expect(JSON.stringify(sentPayloads(fetchFn)[0]?.reply_markup ?? {})).not.toContain("Tasdiqlash");
+
+    fetchFn.mockClear();
+    await handleDoctorBotUpdate({
+      prisma,
+      update: {
+        update_id: 83,
+        message: {
+          message_id: 42,
+          text: "Qarzdorlar ro'yxati",
+          chat: { id: CHAT_ID },
+          from: { id: TELEGRAM_USER_ID },
+        },
+      },
+      token: BOT_TOKEN,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      pendingStore: new MemoryDoctorPendingStore(),
+      parseCommand: async () => ({
+        language: "uz",
+        transcript: "Qarzdorlar ro'yxati",
+        intent: "debtors_list",
+        missing: [],
+        args: {},
+      }),
+    });
+    expect(sentTexts(fetchFn)[0]).toContain("Qarzdorlar");
+    expect(sentTexts(fetchFn)[0]).toContain("Alisher Karimov");
   });
 });
 

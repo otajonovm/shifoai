@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -9,8 +10,10 @@ import {
   dbStatusToUi,
   uiStatusToDb,
   type Appointment,
+  type AppointmentCheckout,
   type AppointmentCreate,
   type AppointmentListQuery,
+  type AppointmentSettleDebt,
   type AppointmentStatusUpdate,
   type AppointmentUpdate,
   type AppointmentUiStatus,
@@ -40,6 +43,9 @@ type AppointmentRow = {
   notes: string | null;
   cancelledReason: string | null;
   createdBy: string | null;
+  paidAmountUzs: number;
+  debtAmountUzs: number;
+  clinicalNote: string | null;
   createdAt: Date;
   updatedAt: Date;
   patient?: { fullName: string };
@@ -65,6 +71,9 @@ function mapAppointment(row: AppointmentRow, now = new Date()): Appointment {
     notes: row.notes,
     cancelledReason: row.cancelledReason,
     createdBy: row.createdBy,
+    paidAmountUzs: row.paidAmountUzs ?? 0,
+    debtAmountUzs: row.debtAmountUzs ?? 0,
+    clinicalNote: row.clinicalNote ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -362,6 +371,96 @@ export class AppointmentsService {
           entityType: "appointment",
           entityId: id,
           metadata: { status: dbStatus },
+        },
+      });
+      return mapAppointment(row as AppointmentRow);
+    });
+  }
+
+  checkout(
+    clinicId: string,
+    actorId: string,
+    id: string,
+    input: AppointmentCheckout,
+  ): Promise<Appointment> {
+    return withClinic(this.prisma, clinicId, async (tx) => {
+      const existing = await tx.appointment.findFirst({ where: { id, clinicId } });
+      if (!existing) throw new NotFoundException();
+      if (existing.status === "cancelled") {
+        throw new BadRequestException("Bekor qilingan qabulni yopib bo'lmaydi.");
+      }
+      const row = await tx.appointment.update({
+        where: { id },
+        data: {
+          paidAmountUzs: input.paidAmountUzs,
+          debtAmountUzs: input.debtAmountUzs,
+          clinicalNote:
+            input.clinicalNote === undefined ? existing.clinicalNote : input.clinicalNote,
+          status: input.complete === false ? existing.status : "completed",
+        },
+        include: {
+          patient: { select: { fullName: true } },
+          service: { select: { name: true, durationMinutes: true } },
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          clinicId,
+          actorType: "doctor",
+          actorId,
+          action: "appointment.checkout",
+          entityType: "appointment",
+          entityId: id,
+          metadata: {
+            paidAmountUzs: input.paidAmountUzs,
+            debtAmountUzs: input.debtAmountUzs,
+            complete: input.complete !== false,
+          },
+        },
+      });
+      return mapAppointment(row as AppointmentRow);
+    });
+  }
+
+  settleDebt(
+    clinicId: string,
+    actorId: string,
+    id: string,
+    input: AppointmentSettleDebt,
+  ): Promise<Appointment> {
+    return withClinic(this.prisma, clinicId, async (tx) => {
+      const existing = await tx.appointment.findFirst({ where: { id, clinicId } });
+      if (!existing) throw new NotFoundException();
+      if (existing.debtAmountUzs <= 0) {
+        throw new BadRequestException("Bu qabulda qarz yo'q.");
+      }
+      const amount = input.amountUzs ?? existing.debtAmountUzs;
+      if (amount <= 0) {
+        throw new BadRequestException("To'lov summasi noto'g'ri.");
+      }
+      if (amount > existing.debtAmountUzs) {
+        throw new BadRequestException("To'lov qarzdan katta.");
+      }
+      const row = await tx.appointment.update({
+        where: { id },
+        data: {
+          paidAmountUzs: existing.paidAmountUzs + amount,
+          debtAmountUzs: existing.debtAmountUzs - amount,
+        },
+        include: {
+          patient: { select: { fullName: true } },
+          service: { select: { name: true, durationMinutes: true } },
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          clinicId,
+          actorType: "doctor",
+          actorId,
+          action: "appointment.settle_debt",
+          entityType: "appointment",
+          entityId: id,
+          metadata: { amountUzs: amount },
         },
       });
       return mapAppointment(row as AppointmentRow);
