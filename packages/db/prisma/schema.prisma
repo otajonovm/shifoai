@@ -168,9 +168,10 @@ model Clinic {
   notificationDeliveries NotificationDelivery[]
   auditLogs             AuditLog[]
   refreshTokens         RefreshToken[]
-  telegramLinkTokens    TelegramLinkToken[]
-  styleProfile          ClinicStyleProfile?
-  instagramConnection   InstagramConnection?
+  telegramLinkTokens         TelegramLinkToken[]
+  doctorBotPendingActions    DoctorBotPendingAction[]
+  styleProfile               ClinicStyleProfile?
+  instagramConnection        InstagramConnection?
 
   @@map("clinics")
 }
@@ -337,6 +338,26 @@ model TelegramLinkToken {
   @@index([clinicId])
   @@index([expiresAt])
   @@map("telegram_link_tokens")
+}
+
+/// Short-lived doctor-bot confirmation for mutating voice/text commands.
+/// Payload may include patient identifiers needed for the confirmation card.
+/// Never log payload contents. Rows expire after 15 minutes.
+model DoctorBotPendingAction {
+  id             String    @id @default(cuid())
+  clinicId       String    @map("clinic_id")
+  clinic         Clinic    @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  userId         String    @map("user_id")
+  telegramUserId BigInt    @map("telegram_user_id")
+  telegramChatId BigInt    @map("telegram_chat_id")
+  payload        Json
+  expiresAt      DateTime  @map("expires_at")
+  consumedAt     DateTime? @map("consumed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([clinicId, expiresAt])
+  @@index([telegramUserId])
+  @@map("doctor_bot_pending_actions")
 }
 
 /// phoneE164 is shared by family members. Index it. Do not unique (clinicId, phoneE164).

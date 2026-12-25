@@ -21,10 +21,11 @@ export function verifyDoctorBotWebhookSecret(
 
 export type DoctorBotCallback =
   | { kind: "appointment"; appointmentId: string; action: "came" | "noshow" }
-  | { kind: "conversation"; conversationId: string; action: "pause" | "resume" };
+  | { kind: "conversation"; conversationId: string; action: "pause" | "resume" }
+  | { kind: "pending"; pendingId: string; action: "confirm" | "cancel" };
 
 const CALLBACK_RE =
-  /^v1:(att|conv):([A-Za-z0-9_-]{8,64}):(came|noshow|pause|resume)$/;
+  /^v1:(att|conv|pend):([A-Za-z0-9_-]{8,64}):(came|noshow|pause|resume|ok|no)$/;
 
 export function parseDoctorBotCallback(data: string | undefined | null): DoctorBotCallback | null {
   if (!data) return null;
@@ -38,6 +39,9 @@ export function parseDoctorBotCallback(data: string | undefined | null): DoctorB
   if (scope === "conv" && (action === "pause" || action === "resume")) {
     return { kind: "conversation", conversationId: id, action };
   }
+  if (scope === "pend" && (action === "ok" || action === "no")) {
+    return { kind: "pending", pendingId: id, action: action === "ok" ? "confirm" : "cancel" };
+  }
   return null;
 }
 
@@ -45,11 +49,28 @@ export interface DoctorBotTelegramUser {
   id: number;
 }
 
+export interface DoctorBotVoice {
+  file_id: string;
+  duration?: number;
+  mime_type?: string;
+  file_size?: number;
+}
+
+export interface DoctorBotAudio {
+  file_id: string;
+  duration?: number;
+  mime_type?: string;
+  file_size?: number;
+  file_name?: string;
+}
+
 export interface DoctorBotMessage {
   message_id: number;
   text?: string;
   chat: { id: number };
   from?: DoctorBotTelegramUser;
+  voice?: DoctorBotVoice;
+  audio?: DoctorBotAudio;
 }
 
 export interface DoctorBotCallbackQuery {
@@ -86,4 +107,38 @@ export function isTodayCommand(text: string | undefined): boolean {
   if (!text) return false;
   const command = text.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   return command === "/today" || command === "/bugun" || command.startsWith("/today@") || command.startsWith("/bugun@");
+}
+
+export function isSlashCommand(text: string | undefined): boolean {
+  return Boolean(text?.trim().startsWith("/"));
+}
+
+export const DOCTOR_VOICE_MAX_BYTES = 5 * 1024 * 1024;
+export const DOCTOR_VOICE_MAX_SECONDS = 120;
+
+export function doctorVoiceAttachment(message: DoctorBotMessage): {
+  fileId: string;
+  duration: number | null;
+  mimeType: string;
+  fileSize: number | null;
+} | null {
+  const voice = message.voice;
+  if (voice?.file_id) {
+    return {
+      fileId: voice.file_id,
+      duration: typeof voice.duration === "number" ? voice.duration : null,
+      mimeType: voice.mime_type?.trim() || "audio/ogg",
+      fileSize: typeof voice.file_size === "number" ? voice.file_size : null,
+    };
+  }
+  const audio = message.audio;
+  if (audio?.file_id) {
+    return {
+      fileId: audio.file_id,
+      duration: typeof audio.duration === "number" ? audio.duration : null,
+      mimeType: audio.mime_type?.trim() || "audio/mpeg",
+      fileSize: typeof audio.file_size === "number" ? audio.file_size : null,
+    };
+  }
+  return null;
 }

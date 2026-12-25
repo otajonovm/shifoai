@@ -245,18 +245,28 @@ export type {
   TelegramPendingLink,
 } from "./channels.js";
 export {
+  doctorAppointmentStatusSchema,
   doctorBotLinkTokenResponseSchema,
   doctorBotStatusSchema,
   doctorBotUnlinkResponseSchema,
   doctorBotWebhookAckSchema,
+  doctorCommandIntentSchema,
+  doctorCommandLanguageSchema,
+  doctorCommandParseSchema,
+  doctorPendingPayloadSchema,
   telegramWebAppAuthRequestSchema,
   telegramWebAppAuthResponseSchema,
 } from "./doctor-bot.js";
 export type {
+  DoctorAppointmentStatus,
   DoctorBotLinkTokenResponse,
   DoctorBotStatus,
   DoctorBotUnlinkResponse,
   DoctorBotWebhookAck,
+  DoctorCommandIntent,
+  DoctorCommandLanguage,
+  DoctorCommandParse,
+  DoctorPendingPayload,
   TelegramWebAppAuthRequest,
   TelegramWebAppAuthResponse,
 } from "./doctor-bot.js";

@@ -18,7 +18,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@shifoai/db": "workspace:*"
+    "@shifoai/db": "workspace:*",
+    "@shifoai/schemas": "workspace:*"
   },
   "devDependencies": {
     "@shifoai/config": "workspace:*",

@@ -1,23 +1,46 @@
 import { withClinic, type PrismaClient } from "@shifoai/db";
+import type { DoctorCommandParse } from "@shifoai/schemas";
 import {
+  doctorVoiceAttachment,
+  DOCTOR_VOICE_MAX_BYTES,
+  DOCTOR_VOICE_MAX_SECONDS,
+  hashTelegramLinkToken,
+  isSlashCommand,
   isTodayCommand,
   parseDoctorBotCallback,
   parseDoctorBotUpdate,
   startPayload,
-  hashTelegramLinkToken,
 } from "./doctor-bot.js";
+import { detectDoctorLanguage, doctorCopy, UNLINKED_DOCTOR_PROMPT } from "./doctor-command-copy.js";
+import {
+  applyDoctorPendingPayload,
+  executeDoctorCommand,
+} from "./doctor-command-exec.js";
+import {
+  geminiApiKeyFromEnv,
+  parseDoctorCommandWithGemini,
+  type DoctorCommandParser,
+} from "./doctor-command-parse.js";
+import {
+  MemoryDoctorPendingStore,
+  PrismaDoctorPendingStore,
+  type DoctorPendingStore,
+} from "./doctor-pending.js";
+import { tashkentDayBounds, tashkentHm, tashkentYmd } from "./doctor-slots.js";
 import {
   answerDoctorCallbackQuery,
   doctorBotTokenFromEnv,
+  doctorConfirmKeyboard,
   doctorMiniAppKeyboard,
+  downloadDoctorTelegramFile,
   editDoctorTelegramMessage,
+  getDoctorTelegramFile,
+  sendDoctorChatAction,
   sendDoctorTelegramMessage,
   setDoctorChatMenuButton,
   webAppUrlFromEnv,
+  type TelegramReplyMarkup,
 } from "./doctor-telegram.js";
-
-const UNLINKED_START =
-  "ShifoAI hisobingiz hali ulanmagan. Veb-panelda Sozlamalar → «Shifokor botini ulash» ni bosing.";
 
 type ConsumeRow = { clinic_id: string; user_id: string; clinic_name: string };
 type ResolveRow = {
@@ -27,28 +50,7 @@ type ResolveRow = {
   telegram_chat_id: bigint | null;
 };
 
-function tashkentDayBounds(now = new Date()): { from: Date; to: Date; label: string } {
-  const ymd = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tashkent",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-  return {
-    from: new Date(`${ymd}T00:00:00+05:00`),
-    to: new Date(`${ymd}T23:59:59.999+05:00`),
-    label: ymd,
-  };
-}
-
-function formatHm(date: Date): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Tashkent",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date);
-}
+const fallbackPendingStore = new MemoryDoctorPendingStore();
 
 async function resolveDoctor(prisma: PrismaClient, telegramUserId: number): Promise<ResolveRow | null> {
   const rows = await prisma.$queryRaw<ResolveRow[]>`
@@ -57,12 +59,23 @@ async function resolveDoctor(prisma: PrismaClient, telegramUserId: number): Prom
   return rows[0] ?? null;
 }
 
+function pendingStoreFor(prisma: PrismaClient, override?: DoctorPendingStore): DoctorPendingStore {
+  if (override) return override;
+  if (typeof (prisma as { doctorBotPendingAction?: unknown }).doctorBotPendingAction === "object") {
+    return new PrismaDoctorPendingStore(prisma);
+  }
+  return fallbackPendingStore;
+}
+
 export async function handleDoctorBotUpdate(params: {
   prisma: PrismaClient;
   update: unknown;
   token?: string | null;
   webAppUrl?: string;
   fetchFn?: typeof fetch;
+  parseCommand?: DoctorCommandParser;
+  pendingStore?: DoctorPendingStore;
+  now?: Date;
 }): Promise<void> {
   const update = parseDoctorBotUpdate(params.update);
   if (!update) return;
@@ -70,7 +83,7 @@ export async function handleDoctorBotUpdate(params: {
   const token = params.token ?? doctorBotTokenFromEnv();
   const webAppUrl = params.webAppUrl ?? webAppUrlFromEnv();
   const fetchFn = params.fetchFn;
-  const send = (chatId: string, text: string, replyMarkup?: ReturnType<typeof doctorMiniAppKeyboard>) =>
+  const send = (chatId: string, text: string, replyMarkup?: TelegramReplyMarkup) =>
     sendDoctorTelegramMessage({ token, chatId, text, replyMarkup, fetchFn });
 
   if (update.callback_query) {
@@ -80,6 +93,7 @@ export async function handleDoctorBotUpdate(params: {
       webAppUrl,
       fetchFn,
       callback: update.callback_query,
+      pendingStore: pendingStoreFor(params.prisma, params.pendingStore),
     });
     return;
   }
@@ -106,7 +120,7 @@ export async function handleDoctorBotUpdate(params: {
 
     const doctor = await resolveDoctor(params.prisma, telegramUserId);
     if (!doctor) {
-      await send(chatId, UNLINKED_START);
+      await send(chatId, UNLINKED_DOCTOR_PROMPT);
       return;
     }
     await setDoctorChatMenuButton({ token, chatId, webAppUrl: `${webAppUrl}/`, fetchFn });
@@ -121,10 +135,10 @@ export async function handleDoctorBotUpdate(params: {
   if (isTodayCommand(message.text)) {
     const doctor = await resolveDoctor(params.prisma, telegramUserId);
     if (!doctor) {
-      await send(chatId, UNLINKED_START);
+      await send(chatId, UNLINKED_DOCTOR_PROMPT);
       return;
     }
-    const { from, to } = tashkentDayBounds();
+    const { from, to } = tashkentDayBounds(tashkentYmd(params.now));
     const lines = await withClinic(params.prisma, doctor.clinic_id, async (tx) => {
       const rows = await tx.appointment.findMany({
         where: {
@@ -138,10 +152,124 @@ export async function handleDoctorBotUpdate(params: {
       if (rows.length === 0) return ["Bugun qabul yo'q."];
       return [
         "Bugungi qabullar (Toshkent, UTC+5):",
-        ...rows.map((row) => `${formatHm(row.startsAt)} — ${row.patient.fullName}`),
+        ...rows.map((row) => `${tashkentHm(row.startsAt)} — ${row.patient.fullName}`),
       ];
     });
     await send(chatId, lines.join("\n"), doctorMiniAppKeyboard(webAppUrl, "/"));
+    return;
+  }
+
+  const voice = doctorVoiceAttachment(message);
+  const plainText = message.text?.trim() ?? "";
+  if (!voice && (!plainText || isSlashCommand(plainText))) return;
+
+  const language = detectDoctorLanguage(plainText);
+  const copy = doctorCopy(language);
+  const doctor = await resolveDoctor(params.prisma, telegramUserId);
+  if (!doctor) {
+    await send(chatId, UNLINKED_DOCTOR_PROMPT);
+    return;
+  }
+
+  if (voice) {
+    await sendDoctorChatAction({ token, chatId, action: "typing", fetchFn });
+    if ((voice.fileSize ?? 0) > DOCTOR_VOICE_MAX_BYTES) {
+      await send(chatId, copy.tooLarge);
+      return;
+    }
+    if ((voice.duration ?? 0) > DOCTOR_VOICE_MAX_SECONDS) {
+      await send(chatId, copy.tooLong);
+      return;
+    }
+  }
+
+  try {
+    const clinic = await withClinic(params.prisma, doctor.clinic_id, async (tx) => {
+      const [row, services] = await Promise.all([
+        tx.clinic.findFirst({ where: { id: doctor.clinic_id } }),
+        tx.service.findMany({
+          where: { clinicId: doctor.clinic_id, isActive: true },
+          orderBy: { sortOrder: "asc" },
+          select: { id: true, name: true, durationMinutes: true },
+        }),
+      ]);
+      return { name: row?.name ?? "ShifoAI", services };
+    });
+
+    let audio: { bytes: Uint8Array; mimeType: string } | undefined;
+    if (voice) {
+      const file = await getDoctorTelegramFile({ token, fileId: voice.fileId, fetchFn });
+      if (!file) {
+        await send(chatId, copy.downloadFailed);
+        return;
+      }
+      if ((file.fileSize ?? 0) > DOCTOR_VOICE_MAX_BYTES) {
+        await send(chatId, copy.tooLarge);
+        return;
+      }
+      const bytes = await downloadDoctorTelegramFile({ token, filePath: file.filePath, fetchFn });
+      if (!bytes) {
+        await send(chatId, copy.downloadFailed);
+        return;
+      }
+      if (bytes.byteLength > DOCTOR_VOICE_MAX_BYTES) {
+        await send(chatId, copy.tooLarge);
+        return;
+      }
+      audio = { bytes, mimeType: voice.mimeType };
+    }
+
+    const parser = params.parseCommand ?? parseDoctorCommandWithGemini;
+    if (!params.parseCommand && !geminiApiKeyFromEnv()) {
+      await send(chatId, copy.geminiMissing);
+      return;
+    }
+
+    let parsed: DoctorCommandParse;
+    try {
+      parsed = await parser({
+        text: plainText || undefined,
+        audio,
+        clinic: { clinicName: clinic.name, now: params.now, services: clinic.services },
+        fetchFn,
+      });
+    } catch (error) {
+      const messageText = error instanceof Error ? error.message : "";
+      console.error("[doctor-bot] command parse failed:", messageText.slice(0, 180));
+      await send(chatId, copy.parseFailed);
+      return;
+    }
+
+    const result = await executeDoctorCommand({
+      prisma: params.prisma,
+      clinicId: doctor.clinic_id,
+      parsed,
+      voice: Boolean(voice),
+    });
+
+    if (result.kind === "confirm" && result.payload) {
+      const store = pendingStoreFor(params.prisma, params.pendingStore);
+      const pending = await store.create({
+        clinicId: doctor.clinic_id,
+        userId: doctor.user_id,
+        telegramUserId,
+        telegramChatId: chatId,
+        payload: result.payload,
+        now: params.now,
+      });
+      await send(
+        chatId,
+        `${result.text}\n\n${result.payload.language === "ru" ? "Подтвердите действие." : "Amalni tasdiqlang."}`,
+        doctorConfirmKeyboard(pending.id, result.payload.language),
+      );
+      return;
+    }
+
+    await send(chatId, result.text);
+  } catch (error) {
+    const messageText = error instanceof Error ? error.message : "";
+    console.error("[doctor-bot] command failed:", messageText.slice(0, 180));
+    await send(chatId, copy.parseFailed);
   }
 }
 
@@ -207,6 +335,7 @@ async function handleCallback(params: {
   webAppUrl: string;
   fetchFn?: typeof fetch;
   callback: NonNullable<ReturnType<typeof parseDoctorBotUpdate>>["callback_query"];
+  pendingStore: DoctorPendingStore;
 }): Promise<void> {
   const callback = params.callback;
   if (!callback) return;
@@ -218,6 +347,17 @@ async function handleCallback(params: {
       callbackQueryId: callback.id,
       text: "Amal bajarilmadi",
       fetchFn: params.fetchFn,
+    });
+    return;
+  }
+
+  if (parsed.kind === "pending") {
+    await handlePendingCallback({
+      ...params,
+      doctor,
+      pendingId: parsed.pendingId,
+      action: parsed.action,
+      callback,
     });
     return;
   }
@@ -277,4 +417,88 @@ async function handleCallback(params: {
       fetchFn: params.fetchFn,
     });
   }
+}
+
+async function handlePendingCallback(params: {
+  prisma: PrismaClient;
+  token: string | null;
+  fetchFn?: typeof fetch;
+  pendingStore: DoctorPendingStore;
+  doctor: ResolveRow;
+  pendingId: string;
+  action: "confirm" | "cancel";
+  callback: NonNullable<ReturnType<typeof parseDoctorBotUpdate>>["callback_query"];
+}): Promise<void> {
+  const callback = params.callback;
+  if (!callback) return;
+  const existing = await params.pendingStore.get(params.doctor.clinic_id, params.pendingId);
+  const language = existing?.payload.language ?? "uz";
+  const copy = doctorCopy(language);
+
+  const finish = async (text: string) => {
+    await answerDoctorCallbackQuery({
+      token: params.token,
+      callbackQueryId: callback.id,
+      text,
+      fetchFn: params.fetchFn,
+    });
+    if (callback.message) {
+      await editDoctorTelegramMessage({
+        token: params.token,
+        chatId: String(callback.message.chat.id),
+        messageId: callback.message.message_id,
+        text: `${callback.message.text ?? "ShifoAI"}\n\n${text}`,
+        fetchFn: params.fetchFn,
+      });
+    } else {
+      await sendDoctorTelegramMessage({
+        token: params.token,
+        chatId: String(params.doctor.telegram_chat_id ?? ""),
+        text,
+        fetchFn: params.fetchFn,
+      });
+    }
+  };
+
+  if (!existing) {
+    await finish(copy.alreadyUsed);
+    return;
+  }
+  if (existing.telegramUserId !== callback.from.id || existing.clinicId !== params.doctor.clinic_id) {
+    await answerDoctorCallbackQuery({
+      token: params.token,
+      callbackQueryId: callback.id,
+      text: copy.wrongUser,
+      fetchFn: params.fetchFn,
+    });
+    return;
+  }
+  if (existing.consumedAt) {
+    await finish(copy.alreadyUsed);
+    return;
+  }
+  if (existing.expiresAt.getTime() <= Date.now()) {
+    await params.pendingStore.consume(params.doctor.clinic_id, params.pendingId);
+    await finish(copy.expired);
+    return;
+  }
+
+  const consumed = await params.pendingStore.consume(params.doctor.clinic_id, params.pendingId);
+  if (!consumed) {
+    await finish(copy.alreadyUsed);
+    return;
+  }
+
+  if (params.action === "cancel") {
+    await finish(copy.cancelled);
+    return;
+  }
+
+  const resultText = await applyDoctorPendingPayload({
+    prisma: params.prisma,
+    clinicId: params.doctor.clinic_id,
+    userId: params.doctor.user_id,
+    payload: consumed.payload,
+  });
+  await finish(resultText);
 }
