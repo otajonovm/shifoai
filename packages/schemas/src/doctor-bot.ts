@@ -49,6 +49,10 @@ export const doctorCommandIntentSchema = z.enum([
   "upsert_patient",
   "pause_ai",
   "resume_ai",
+  "complete_visit",
+  "settle_debt",
+  "revenue_report",
+  "debtors_list",
   "clarify",
   "unknown",
 ]);
@@ -93,6 +97,11 @@ export const doctorCommandParseSchema = z.object({
       notes: z.string().trim().max(1000).optional(),
       status: doctorAppointmentStatusSchema.optional(),
       query: optionalText,
+      paidAmountUzs: z.number().int().min(0).max(1_000_000_000).optional(),
+      debtAmountUzs: z.number().int().min(0).max(1_000_000_000).optional(),
+      settleAmountUzs: z.number().int().min(0).max(1_000_000_000).optional(),
+      clinicalNote: z.string().trim().max(1000).optional(),
+      period: z.enum(["today", "week", "month"]).optional(),
     })
     .default({}),
 });
@@ -143,6 +152,20 @@ export const doctorPendingPayloadSchema = z.object({
     .object({
       conversationId: z.string().min(1),
       pause: z.boolean(),
+    })
+    .optional(),
+  completeVisit: z
+    .object({
+      appointmentId: z.string().min(1),
+      paidAmountUzs: z.number().int().min(0),
+      debtAmountUzs: z.number().int().min(0),
+      clinicalNote: z.string().nullable(),
+    })
+    .optional(),
+  settleDebt: z
+    .object({
+      appointmentId: z.string().min(1),
+      amountUzs: z.number().int().min(0),
     })
     .optional(),
 });

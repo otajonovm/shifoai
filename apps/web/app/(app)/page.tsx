@@ -8,10 +8,12 @@ import type { Appointment, TodayDashboardResponse } from "@shifoai/schemas";
 import { UI_STATUS_LABEL } from "@shifoai/schemas";
 import { Badge, Button, Card, Input } from "@shifoai/ui";
 import { AppShell } from "../../components/app-shell";
+import { AppointmentCheckout } from "../../components/appointment-checkout";
 import { AppointmentForm } from "../../components/appointment-form";
 import { useToast } from "../../components/use-toast";
 import { formatTashkentTime } from "../../lib/appointment-time";
 import { formatTashkentDateShort } from "../../lib/date-uz";
+import { formatUzs } from "../../lib/format";
 import { greetingName } from "../../lib/patient-greeting";
 import { useAuth } from "../../lib/auth-context";
 
@@ -23,6 +25,7 @@ export default function TodayPage() {
   const [homeQuery, setHomeQuery] = useState("");
   const [dashboard, setDashboard] = useState<TodayDashboardResponse | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [checkout, setCheckout] = useState<Appointment | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -102,7 +105,7 @@ export default function TodayPage() {
   ] as const;
 
   return (
-    <AppShell title="Bosh sahifa">
+    <AppShell title="Bugun">
       {toast}
       <div className="shifo-stack">
         <div className="shifo-mobile-only">
@@ -184,6 +187,13 @@ export default function TodayPage() {
                       {appt.patientName ?? "Bemor"}
                     </Link>
                     <span className="shifo-muted">{appt.serviceName ?? "Xizmat"}</span>
+                    {appt.paidAmountUzs || appt.debtAmountUzs || appt.clinicalNote ? (
+                      <span className="shifo-visit-money">
+                        {appt.paidAmountUzs ? `To'langan ${formatUzs(appt.paidAmountUzs)}` : null}
+                        {appt.debtAmountUzs ? ` · Qarz ${formatUzs(appt.debtAmountUzs)}` : null}
+                        {appt.clinicalNote ? ` · ${appt.clinicalNote}` : null}
+                      </span>
+                    ) : null}
                   </div>
                   <Badge tone={appt.status}>{UI_STATUS_LABEL[appt.status]}</Badge>
                   <div className="shifo-appt-actions">
@@ -192,9 +202,19 @@ export default function TodayPage() {
                         type="button"
                         variant="secondary"
                         className="shifo-button-sm"
-                        onClick={() => void setStatus(appt, "keldi")}
+                        onClick={() => setCheckout(appt)}
                       >
                         Keldi
+                      </Button>
+                    ) : null}
+                    {appt.status === "keldi" ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="shifo-button-sm"
+                        onClick={() => setCheckout(appt)}
+                      >
+                        To&apos;lov
                       </Button>
                     ) : null}
                     {appt.status !== "kelmadi" && appt.status !== "bekor" ? (
@@ -276,6 +296,22 @@ export default function TodayPage() {
         onSaved={async () => {
           show("success", "Qabul saqlandi.");
           await reload();
+        }}
+      />
+      <AppointmentCheckout
+        appointment={checkout}
+        open={Boolean(checkout)}
+        onClose={() => setCheckout(null)}
+        onSave={async (input) => {
+          if (!checkout) return;
+          try {
+            await api.checkoutAppointment(checkout.id, { ...input, complete: true });
+            await reload();
+            show("success", "Qabul yakunlandi.");
+          } catch {
+            show("danger", "To'lovni saqlab bo'lmadi.");
+            throw new Error("checkout failed");
+          }
         }}
       />
     </AppShell>

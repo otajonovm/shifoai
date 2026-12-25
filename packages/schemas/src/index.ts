@@ -44,10 +44,12 @@ export type {
   AuthUser,
 } from "./auth-api.js";
 export {
+  appointmentCheckoutSchema,
   appointmentCreateSchema,
   appointmentListQuerySchema,
   appointmentListResponseSchema,
   appointmentSchema,
+  appointmentSettleDebtSchema,
   appointmentSourceSchema,
   appointmentStatusSchema,
   appointmentStatusUpdateSchema,
@@ -104,10 +106,12 @@ export {
 } from "./clinical.js";
 export type {
   Appointment,
+  AppointmentCheckout,
   AppointmentCreate,
   AppointmentListQuery,
   AppointmentListResponse,
   AppointmentRecord,
+  AppointmentSettleDebt,
   AppointmentSource,
   AppointmentStatus,
   AppointmentStatusUpdate,
@@ -270,3 +274,19 @@ export type {
   TelegramWebAppAuthRequest,
   TelegramWebAppAuthResponse,
 } from "./doctor-bot.js";
+export {
+  reportsDailyPointSchema,
+  reportsDebtorSchema,
+  reportsPeriodSchema,
+  reportsServiceBreakdownSchema,
+  reportsSummaryQuerySchema,
+  reportsSummarySchema,
+} from "./reports.js";
+export type {
+  ReportsDailyPoint,
+  ReportsDebtor,
+  ReportsPeriod,
+  ReportsServiceBreakdown,
+  ReportsSummary,
+  ReportsSummaryQuery,
+} from "./reports.js";

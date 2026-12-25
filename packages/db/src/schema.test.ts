@@ -93,6 +93,26 @@ it("documents RLS and the shifo_admin role", () => {
   expect(schema).toContain('@@map("clinic_style_profiles")');
   expect(schema).toContain('@@map("instagram_connections")');
   expect(schema).toContain('@@map("doctor_bot_pending_actions")');
+  expect(schema).toContain('@@map("digest_deliveries")');
+  expect(modelBlock(schema, "Appointment")).toMatch(/paidAmountUzs\s+Int/);
+  expect(modelBlock(schema, "Appointment")).toMatch(/debtAmountUzs\s+Int/);
+  expect(modelBlock(schema, "Appointment")).toMatch(/clinicalNote\s+String\?/);
+  expect(modelBlock(schema, "Clinic")).toMatch(/notifyMorningDigest\s+Boolean/);
+  expect(modelBlock(schema, "DigestDelivery")).toMatch(
+    /@@unique\(\[clinicId, userId, digestType, tashkentDate\]\)/,
+  );
+  const checkoutMigration = readPackageFile(
+    "prisma/migrations/20261225120000_checkout_reports_digests/migration.sql",
+  );
+  expect(checkoutMigration).toContain("paid_amount_uzs");
+  expect(checkoutMigration).toContain("digest_deliveries");
+  expect(checkoutMigration).toContain("list_doctor_digest_targets");
+  expect(checkoutMigration).toContain("FORCE ROW LEVEL SECURITY");
+  expect(checkoutMigration).toContain(
+    "GRANT EXECUTE ON FUNCTION list_doctor_digest_targets() TO shifo_app",
+  );
+  expect(checkoutMigration).not.toContain("BYPASSRLS");
+  expect(adminSql).toContain("digest_deliveries");
   expect(modelBlock(schema, "DoctorBotPendingAction")).toMatch(/telegramUserId\s+BigInt/);
   expect(modelBlock(schema, "DoctorBotPendingAction")).toMatch(/expiresAt\s+DateTime/);
   expect(modelBlock(schema, "DoctorBotPendingAction")).toMatch(/consumedAt\s+DateTime\?/);

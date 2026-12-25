@@ -46,6 +46,9 @@ export const appointmentSchema = z.strictObject({
   notes: z.string().nullable(),
   cancelledReason: z.string().nullable().optional(),
   createdBy: z.string().min(1).nullable().optional(),
+  paidAmountUzs: z.number().int().min(0).default(0),
+  debtAmountUzs: z.number().int().min(0).default(0),
+  clinicalNote: z.string().nullable().default(null),
   createdAt: z.string().min(1).optional(),
   updatedAt: z.string().min(1).optional(),
 });
@@ -80,6 +83,21 @@ export const appointmentStatusUpdateSchema = z.strictObject({
 });
 export type AppointmentStatusUpdate = z.infer<typeof appointmentStatusUpdateSchema>;
 export type UpdateAppointmentStatus = AppointmentStatusUpdate;
+
+const uzsAmountSchema = z.number().int().min(0).max(1_000_000_000);
+
+export const appointmentCheckoutSchema = z.strictObject({
+  paidAmountUzs: uzsAmountSchema,
+  debtAmountUzs: uzsAmountSchema,
+  clinicalNote: z.string().max(4000).nullable().optional(),
+  complete: z.boolean().optional().default(true),
+});
+export type AppointmentCheckout = z.infer<typeof appointmentCheckoutSchema>;
+
+export const appointmentSettleDebtSchema = z.strictObject({
+  amountUzs: uzsAmountSchema.optional(),
+});
+export type AppointmentSettleDebt = z.infer<typeof appointmentSettleDebtSchema>;
 
 export const appointmentListQuerySchema = z.strictObject({
   from: z.string().min(1).optional(),

@@ -6,6 +6,7 @@ import type { Appointment } from "@shifoai/schemas";
 import { UI_STATUS_LABEL } from "@shifoai/schemas";
 import { Badge, Button } from "@shifoai/ui";
 import { AppShell } from "../../../components/app-shell";
+import { AppointmentCheckout } from "../../../components/appointment-checkout";
 import { AppointmentForm } from "../../../components/appointment-form";
 import { useToast } from "../../../components/use-toast";
 import {
@@ -38,6 +39,7 @@ export default function CalendarPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Appointment | null>(null);
   const [selected, setSelected] = useState<Appointment | null>(null);
+  const [checkout, setCheckout] = useState<Appointment | null>(null);
 
   const weekStart = startOfWeekYmd(anchor);
   const days = useMemo(
@@ -263,7 +265,13 @@ export default function CalendarPage() {
                 >
                   Qayta rejalashtirish
                 </Button>
-                <Button type="button" onClick={() => void setStatus(selected, "keldi")}>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setCheckout(selected);
+                    setSelected(null);
+                  }}
+                >
                   Keldi
                 </Button>
                 <Button
@@ -296,6 +304,22 @@ export default function CalendarPage() {
         onSaved={async () => {
           show("success", editing ? "Qabul yangilandi." : "Qabul qo‘shildi.");
           await reload();
+        }}
+      />
+      <AppointmentCheckout
+        appointment={checkout}
+        open={Boolean(checkout)}
+        onClose={() => setCheckout(null)}
+        onSave={async (input) => {
+          if (!checkout) return;
+          try {
+            await api.checkoutAppointment(checkout.id, { ...input, complete: true });
+            await reload();
+            show("success", "Qabul yakunlandi.");
+          } catch {
+            show("danger", "To'lovni saqlab bo'lmadi.");
+            throw new Error("checkout failed");
+          }
         }}
       />
     </AppShell>

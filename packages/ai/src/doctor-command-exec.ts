@@ -5,6 +5,7 @@ import type {
   DoctorPendingPayload,
 } from "@shifoai/schemas";
 import { doctorCopy, missingFieldsReply, statusLabel } from "./doctor-command-copy.js";
+import { extractCheckoutAmounts, formatUzsAmount, parseUzsAmount } from "./uzs-amount.js";
 import {
   addCalendarDays,
   appointmentBlockEndMs,
@@ -63,6 +64,9 @@ function requiredMissing(parsed: DoctorCommandParse): string[] {
     if (!args.patientName && !args.query && !args.phone) missing.add("patientName");
   }
   if (parsed.intent === "update_appointment_status" && !args.status) missing.add("status");
+  if (parsed.intent === "complete_visit" || parsed.intent === "settle_debt") {
+    if (!args.patientName && !args.query && !args.phone) missing.add("patientName");
+  }
   if (parsed.intent === "upsert_patient" && !args.patientName) missing.add("patientName");
   if (parsed.intent === "patient_search" && !args.patientName && !args.phone && !args.query) {
     missing.add("query");
@@ -188,6 +192,71 @@ async function hasConflict(
       }),
     ),
   );
+}
+
+function resolveAmount(
+  explicit: number | undefined,
+  fallback: number | null,
+): number | null {
+  if (typeof explicit === "number" && Number.isFinite(explicit)) return explicit;
+  return fallback;
+}
+
+async function findVisitAppointment(
+  tx: ClinicTransaction,
+  clinicId: string,
+  query: { name?: string; date?: string; time?: string },
+  preferDebt = false,
+) {
+  const named = await findAppointments(tx, clinicId, query);
+  const pool = named.length
+    ? named
+    : query.name
+      ? await findAppointments(tx, clinicId, { name: query.name })
+      : [];
+  const usable = pool.filter((row) => row.status !== "cancelled");
+  if (!usable.length) return { matches: [] as typeof usable, appointment: null };
+  const today = tashkentYmd();
+  const todayRows = usable.filter((row) => tashkentYmd(row.startsAt) === today);
+  const ranked = (todayRows.length ? todayRows : usable).slice().sort((a, b) => {
+    if (preferDebt) {
+      const debtDelta = (b.debtAmountUzs ?? 0) - (a.debtAmountUzs ?? 0);
+      if (debtDelta !== 0) return debtDelta;
+    }
+    const aOpen = a.status === "completed" ? 1 : 0;
+    const bOpen = b.status === "completed" ? 1 : 0;
+    if (aOpen !== bOpen) return aOpen - bOpen;
+    return b.startsAt.getTime() - a.startsAt.getTime();
+  });
+  if (ranked.length > 1 && query.date && query.time) {
+    return { matches: ranked, appointment: ranked[0] ?? null };
+  }
+  if (ranked.length > 1 && todayRows.length > 1 && !query.time) {
+    return { matches: ranked, appointment: null };
+  }
+  return { matches: ranked, appointment: ranked[0] ?? null };
+}
+
+function periodBounds(period: "today" | "week" | "month" | undefined, date?: string) {
+  const today = date ?? tashkentYmd();
+  if (period === "week") {
+    const weekday = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Tashkent",
+      weekday: "short",
+    }).format(new Date(`${today}T12:00:00+05:00`));
+    const map: Record<string, number> = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+    const from = addCalendarDays(today, -(map[weekday] ?? 0));
+    return { from, to: addCalendarDays(from, 6), label: "shu hafta" };
+  }
+  if (period === "month") {
+    const from = `${today.slice(0, 8)}01`;
+    const [year, month] = today.split("-").map(Number);
+    const last = new Date(Date.UTC(year ?? 1970, month ?? 1, 0));
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const to = `${last.getUTCFullYear()}-${pad(last.getUTCMonth() + 1)}-${pad(last.getUTCDate())}`;
+    return { from, to, label: "shu oy" };
+  }
+  return { from: today, to: today, label: "bugun" };
 }
 
 function heardPrefix(language: DoctorCommandLanguage, transcript: string | undefined, voice: boolean): string {
@@ -677,6 +746,169 @@ export async function executeDoctorCommand(params: {
       };
     }
 
+    if (params.parsed.intent === "revenue_report") {
+      const period = args.period ?? (args.dateTo ? undefined : "today");
+      const boundsYmd = periodBounds(period, args.date);
+      const from = tashkentDayBounds(boundsYmd.from).from;
+      const to = tashkentDayBounds(args.dateTo ?? boundsYmd.to).to;
+      const rows = await tx.appointment.findMany({
+        where: { clinicId: params.clinicId, startsAt: { gte: from, lte: to } },
+      });
+      const paid = rows.reduce((sum, row) => sum + (row.paidAmountUzs ?? 0), 0);
+      const debt = rows.reduce((sum, row) => sum + (row.debtAmountUzs ?? 0), 0);
+      const completed = rows.filter((row) => row.status === "completed").length;
+      const text =
+        language === "ru"
+          ? `Касса ${boundsYmd.label}: ${formatUzsAmount(paid)}. Долг: ${formatUzsAmount(debt)}. Записей: ${rows.length}, пришли ${completed}.`
+          : `Kassa ${boundsYmd.label}: ${formatUzsAmount(paid)}. Qarz: ${formatUzsAmount(debt)}. Qabullar: ${rows.length}, keldi ${completed}.`;
+      return { kind: "reply", text: prefix + text };
+    }
+
+    if (params.parsed.intent === "debtors_list") {
+      const rows = await tx.appointment.findMany({
+        where: {
+          clinicId: params.clinicId,
+          debtAmountUzs: { gt: 0 },
+          status: { not: "cancelled" },
+        },
+        include: {
+          patient: { select: { fullName: true, phoneE164: true } },
+          service: { select: { name: true } },
+        },
+        orderBy: { debtAmountUzs: "desc" },
+        take: 20,
+      });
+      if (!rows.length) {
+        return {
+          kind: "reply",
+          text: prefix + (language === "ru" ? "Должников нет." : "Qarzdorlar yo'q."),
+        };
+      }
+      const header = language === "ru" ? "Должники:" : "Qarzdorlar:";
+      const lines = rows.map((row) => {
+        const service = row.service?.name ?? (language === "ru" ? "услуга" : "xizmat");
+        return `${row.patient.fullName} — ${formatWhen(row.startsAt)}, ${service}, ${formatUzsAmount(row.debtAmountUzs)}`;
+      });
+      return { kind: "reply", text: prefix + [header, ...lines].join("\n") };
+    }
+
+    if (params.parsed.intent === "complete_visit") {
+      const extracted = extractCheckoutAmounts(params.parsed.transcript || "");
+      const paid =
+        resolveAmount(args.paidAmountUzs, extracted.paidAmountUzs) ??
+        parseUzsAmount(args.query) ??
+        0;
+      const debt = resolveAmount(args.debtAmountUzs, extracted.debtAmountUzs) ?? 0;
+      const note = args.clinicalNote ?? args.notes ?? null;
+      const picked = await findVisitAppointment(tx, params.clinicId, {
+        name: args.patientName ?? args.query,
+        date: args.date,
+        time: args.time,
+      });
+      if (!picked.appointment && picked.matches.length > 1) {
+        return {
+          kind: "reply",
+          text:
+            prefix +
+            (language === "ru"
+              ? "Несколько записей. Уточните дату или время."
+              : "Bir nechta qabul topildi. Sana yoki vaqtni aniqlashtiring."),
+        };
+      }
+      if (!picked.appointment) {
+        return {
+          kind: "reply",
+          text: prefix + (language === "ru" ? "Запись не найдена." : "Qabul topilmadi."),
+        };
+      }
+      const appointment = picked.appointment;
+      const summary = [
+        language === "ru" ? "Закрытие приёма:" : "Qabulni yakunlash:",
+        `${appointment.patient.fullName} — ${formatWhen(appointment.startsAt)}`,
+        `${language === "ru" ? "Оплачено" : "To'langan"}: ${formatUzsAmount(paid)}`,
+        `${language === "ru" ? "Долг" : "Qarz"}: ${formatUzsAmount(debt)}`,
+        note ? `${language === "ru" ? "Заметка" : "Izoh"}: ${note}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      return {
+        kind: "confirm",
+        text: prefix + summary,
+        payload: {
+          language,
+          transcript: params.parsed.transcript,
+          intent: "complete_visit",
+          summary,
+          completeVisit: {
+            appointmentId: appointment.id,
+            paidAmountUzs: paid,
+            debtAmountUzs: debt,
+            clinicalNote: note,
+          },
+        },
+      };
+    }
+
+    if (params.parsed.intent === "settle_debt") {
+      const extracted = extractCheckoutAmounts(params.parsed.transcript || "");
+      const picked = await findVisitAppointment(
+        tx,
+        params.clinicId,
+        {
+          name: args.patientName ?? args.query,
+          date: args.date,
+          time: args.time,
+        },
+        true,
+      );
+      if (!picked.appointment && picked.matches.length > 1) {
+        return {
+          kind: "reply",
+          text:
+            prefix +
+            (language === "ru"
+              ? "Несколько записей. Уточните дату или время."
+              : "Bir nechta qabul topildi. Sana yoki vaqtni aniqlashtiring."),
+        };
+      }
+      if (!picked.appointment) {
+        return {
+          kind: "reply",
+          text: prefix + (language === "ru" ? "Запись не найдена." : "Qabul topilmadi."),
+        };
+      }
+      const appointment = picked.appointment;
+      const remaining = appointment.debtAmountUzs ?? 0;
+      if (remaining <= 0) {
+        return {
+          kind: "reply",
+          text: prefix + (language === "ru" ? "У этой записи нет долга." : "Bu qabulda qarz yo'q."),
+        };
+      }
+      const amount =
+        resolveAmount(args.settleAmountUzs, extracted.settleAmountUzs) ??
+        resolveAmount(args.paidAmountUzs, extracted.paidAmountUzs) ??
+        remaining;
+      const pay = Math.min(remaining, Math.max(0, amount));
+      const summary = [
+        language === "ru" ? "Погашение долга:" : "Qarzni yopish:",
+        `${appointment.patient.fullName} — ${formatWhen(appointment.startsAt)}`,
+        `${language === "ru" ? "Сейчас долг" : "Hozirgi qarz"}: ${formatUzsAmount(remaining)}`,
+        `${language === "ru" ? "Оплата" : "To'lov"}: ${formatUzsAmount(pay)}`,
+      ].join("\n");
+      return {
+        kind: "confirm",
+        text: prefix + summary,
+        payload: {
+          language,
+          transcript: params.parsed.transcript,
+          intent: "settle_debt",
+          summary,
+          settleDebt: { appointmentId: appointment.id, amountUzs: pay },
+        },
+      };
+    }
+
     return { kind: "reply", text: prefix + copy.unknown };
   });
 }
@@ -938,6 +1170,66 @@ export async function applyDoctorPendingPayload(params: {
         : language === "ru"
           ? "ИИ включён."
           : "AI yoqildi.";
+    }
+
+    if (params.payload.completeVisit) {
+      const item = params.payload.completeVisit;
+      const existing = await tx.appointment.findFirst({
+        where: { id: item.appointmentId, clinicId: params.clinicId },
+      });
+      if (!existing) return language === "ru" ? "Запись не найдена." : "Qabul topilmadi.";
+      await tx.appointment.update({
+        where: { id: existing.id },
+        data: {
+          status: "completed",
+          paidAmountUzs: item.paidAmountUzs,
+          debtAmountUzs: item.debtAmountUzs,
+          clinicalNote: item.clinicalNote,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          clinicId: params.clinicId,
+          actorType: "doctor",
+          actorId: params.userId,
+          action: "appointment.checkout",
+          entityType: "appointment",
+          entityId: existing.id,
+          metadata: {
+            paidAmountUzs: item.paidAmountUzs,
+            debtAmountUzs: item.debtAmountUzs,
+          },
+        },
+      });
+      return language === "ru" ? "Приём закрыт." : "Qabul yakunlandi.";
+    }
+
+    if (params.payload.settleDebt) {
+      const item = params.payload.settleDebt;
+      const existing = await tx.appointment.findFirst({
+        where: { id: item.appointmentId, clinicId: params.clinicId },
+      });
+      if (!existing) return language === "ru" ? "Запись не найдена." : "Qabul topilmadi.";
+      const pay = Math.min(existing.debtAmountUzs, Math.max(0, item.amountUzs));
+      await tx.appointment.update({
+        where: { id: existing.id },
+        data: {
+          paidAmountUzs: existing.paidAmountUzs + pay,
+          debtAmountUzs: existing.debtAmountUzs - pay,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          clinicId: params.clinicId,
+          actorType: "doctor",
+          actorId: params.userId,
+          action: "appointment.settle_debt",
+          entityType: "appointment",
+          entityId: existing.id,
+          metadata: { amountUzs: pay },
+        },
+      });
+      return language === "ru" ? "Долг обновлён." : "Qarz yangilandi.";
     }
 
     return language === "ru" ? "Действие не выполнено." : "Amal bajarilmadi.";

@@ -1,7 +1,9 @@
 import {
+  appointmentCheckoutSchema,
   appointmentCreateSchema,
   appointmentListResponseSchema,
   appointmentSchema,
+  appointmentSettleDebtSchema,
   appointmentStatusUpdateSchema,
   appointmentUpdateSchema,
   authLoginRequestSchema,
@@ -60,9 +62,11 @@ import {
   type AiStyleSettings,
   type AiUsageSummary,
   type Appointment,
+  type AppointmentCheckout,
   type AppointmentCreate,
   type AppointmentListQuery,
   type AppointmentListResponse,
+  type AppointmentSettleDebt,
   type AppointmentStatusUpdate,
   type AppointmentUpdate,
   type AuthLoginRequest,
@@ -113,6 +117,9 @@ import {
   type DoctorBotStatus,
   type DoctorBotLinkTokenResponse,
   type DoctorBotUnlinkResponse,
+  reportsSummarySchema,
+  type ReportsSummary,
+  type ReportsSummaryQuery,
 } from "@shifoai/schemas";
 
 export interface FetchResponseLike {
@@ -345,6 +352,38 @@ export class ApiClient {
       appointmentSchema,
       payload,
     );
+  }
+
+  async checkoutAppointment(id: string, body: AppointmentCheckout): Promise<Appointment> {
+    const payload = appointmentCheckoutSchema.parse(body);
+    return this.request(
+      "PATCH",
+      `/api/v1/appointments/${encodeURIComponent(id)}/checkout`,
+      appointmentSchema,
+      payload,
+    );
+  }
+
+  async settleAppointmentDebt(
+    id: string,
+    body: AppointmentSettleDebt = {},
+  ): Promise<Appointment> {
+    const payload = appointmentSettleDebtSchema.parse(body);
+    return this.request(
+      "POST",
+      `/api/v1/appointments/${encodeURIComponent(id)}/settle-debt`,
+      appointmentSchema,
+      payload,
+    );
+  }
+
+  async getReportsSummary(query: Partial<ReportsSummaryQuery> = {}): Promise<ReportsSummary> {
+    const params = new URLSearchParams();
+    if (query.period) params.set("period", query.period);
+    if (query.from) params.set("from", query.from);
+    if (query.to) params.set("to", query.to);
+    const suffix = params.toString() ? `?${params}` : "";
+    return this.request("GET", `/api/v1/reports/summary${suffix}`, reportsSummarySchema);
   }
 
   async listConversations(query: {

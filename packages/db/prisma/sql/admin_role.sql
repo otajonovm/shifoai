@@ -15,7 +15,8 @@ REVOKE ALL PRIVILEGES ON TABLE
   appointments,
   drafts,
   import_rows,
-  doctor_bot_pending_actions
+  doctor_bot_pending_actions,
+  digest_deliveries
 FROM shifo_admin;
 
 -- Do not GRANT shifo_admin SELECT, INSERT, UPDATE, or DELETE on

@@ -72,6 +72,10 @@ export default function NotificationSettingsPage() {
         notifyOnBooking: settings.notifyOnBooking,
         notifyOnHandoff: settings.notifyOnHandoff,
         notifyOnEmergency: settings.notifyOnEmergency,
+        notifyMorningDigest: settings.notifyMorningDigest,
+        notifyEveningDigest: settings.notifyEveningDigest,
+        morningDigestTime: settings.morningDigestTime,
+        eveningDigestTime: settings.eveningDigestTime,
         aiEnabled: settings.aiEnabled,
         dailyAiRunLimit: settings.dailyAiRunLimit,
       });
@@ -233,6 +237,16 @@ export default function NotificationSettingsPage() {
                   label="103 shoshilinch holat"
                   checked={settings.notifyOnEmergency}
                   onChange={(next) => setSettings({ ...settings, notifyOnEmergency: next })}
+                />
+                <Switch
+                  label="Ertalabki jadval (08:30)"
+                  checked={settings.notifyMorningDigest}
+                  onChange={(next) => setSettings({ ...settings, notifyMorningDigest: next })}
+                />
+                <Switch
+                  label="Kechqurungi hisobot (20:30)"
+                  checked={settings.notifyEveningDigest}
+                  onChange={(next) => setSettings({ ...settings, notifyEveningDigest: next })}
                 />
                 <Switch
                   label="AI yoqilgan"

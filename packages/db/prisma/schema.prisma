@@ -145,6 +145,13 @@ model Clinic {
   notifyOnBooking      Boolean  @default(true) @map("notify_on_booking")
   notifyOnHandoff      Boolean  @default(true) @map("notify_on_handoff")
   notifyOnEmergency    Boolean  @default(true) @map("notify_on_emergency")
+  /// Solo-doctor morning schedule digest at morningDigestTime (Asia/Tashkent).
+  notifyMorningDigest  Boolean  @default(true) @map("notify_morning_digest")
+  /// Solo-doctor evening cashbox digest at eveningDigestTime (Asia/Tashkent).
+  notifyEveningDigest  Boolean  @default(true) @map("notify_evening_digest")
+  /// Local wall-clock HH:mm in Asia/Tashkent.
+  morningDigestTime    String   @default("08:30") @map("morning_digest_time")
+  eveningDigestTime    String   @default("20:30") @map("evening_digest_time")
   featureFlags         Json     @default("{}") @map("feature_flags")
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")
@@ -170,6 +177,7 @@ model Clinic {
   refreshTokens         RefreshToken[]
   telegramLinkTokens         TelegramLinkToken[]
   doctorBotPendingActions    DoctorBotPendingAction[]
+  digestDeliveries           DigestDelivery[]
   styleProfile               ClinicStyleProfile?
   instagramConnection        InstagramConnection?
 
@@ -429,13 +437,39 @@ model Appointment {
   notes           String?
   cancelledReason String?           @map("cancelled_reason")
   createdBy       String?           @map("created_by")
+  /// Whole UZS collected for this visit.
+  paidAmountUzs   Int               @default(0) @map("paid_amount_uzs")
+  /// Remaining unpaid UZS for this visit.
+  debtAmountUzs   Int               @default(0) @map("debt_amount_uzs")
+  /// Doctor checkout note. Never log this value.
+  clinicalNote    String?           @map("clinical_note")
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
 
   @@index([clinicId, startsAt])
   @@index([patientId])
   @@index([clinicId, status])
+  @@index([clinicId, debtAmountUzs])
   @@map("appointments")
+}
+
+/// Idempotent morning/evening doctor-bot digest. Unique per clinic, user, type, and Tashkent date.
+model DigestDelivery {
+  id           String    @id @default(cuid())
+  clinicId     String    @map("clinic_id")
+  clinic       Clinic    @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  userId       String    @map("user_id")
+  /// morning | evening
+  digestType   String    @map("digest_type")
+  /// YYYY-MM-DD in Asia/Tashkent.
+  tashkentDate String    @map("tashkent_date")
+  status       String    @default("queued")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  sentAt       DateTime? @map("sent_at")
+
+  @@unique([clinicId, userId, digestType, tashkentDate])
+  @@index([clinicId, tashkentDate])
+  @@map("digest_deliveries")
 }
 
 model ChannelAccount {
