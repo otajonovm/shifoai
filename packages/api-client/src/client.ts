@@ -56,6 +56,25 @@ import {
   doctorBotStatusSchema,
   doctorBotLinkTokenResponseSchema,
   doctorBotUnlinkResponseSchema,
+  recallStatsSchema,
+  recallTaskListSchema,
+  recallRuleListSchema,
+  recallTaskSchema,
+  recallTaskCreateSchema,
+  recallRuleSchema,
+  recallRuleUpdateSchema,
+  recallTaskActionSchema,
+  recallPreviewSchema,
+  recallGenerateSchema,
+  recallDeliverySchema,
+  recallPreferencesSchema,
+  waitlistEntryListSchema,
+  waitlistEntrySchema,
+  waitlistCreateSchema,
+  slotOfferListSchema,
+  slotOfferSchema,
+  slotOfferCreateSchema,
+  smartCalendarStatsSchema,
   type AiStyleAnalyzeText,
   type AiStyleImportTelegram,
   type AiStylePatch,
@@ -120,6 +139,16 @@ import {
   reportsSummarySchema,
   type ReportsSummary,
   type ReportsSummaryQuery,
+  type RecallTask,
+  type RecallTaskCreate,
+  type RecallTaskAction,
+  type RecallRule,
+  type RecallRuleUpdate,
+  type RecallPreferences,
+  type WaitlistCreate,
+  type WaitlistEntry,
+  type SlotOfferCreate,
+  type SlotOffer,
 } from "@shifoai/schemas";
 
 export interface FetchResponseLike {
@@ -546,6 +575,118 @@ export class ApiClient {
 
   async disconnectInstagramConnection(): Promise<InstagramConnection> {
     return this.request("DELETE", "/api/v1/channels/instagram", instagramConnectionSchema);
+  }
+
+  async getRecallStats() {
+    return this.request("GET", "/api/v1/recall/stats", recallStatsSchema);
+  }
+
+  async getRecallTasks() {
+    return this.request("GET", "/api/v1/recall/tasks", recallTaskListSchema);
+  }
+
+  async getRecallRules() {
+    return this.request("GET", "/api/v1/recall/rules", recallRuleListSchema);
+  }
+
+  async getWaitlist() {
+    return this.request("GET", "/api/v1/smart-calendar/waitlist", waitlistEntryListSchema);
+  }
+
+  async getSlotOffers() {
+    return this.request("GET", "/api/v1/smart-calendar/offers", slotOfferListSchema);
+  }
+
+  async getSmartCalendarStats() {
+    return this.request("GET", "/api/v1/smart-calendar/stats", smartCalendarStatsSchema);
+  }
+
+  async createRecallTask(body: RecallTaskCreate): Promise<RecallTask> {
+    return this.request("POST", "/api/v1/recall/tasks", recallTaskSchema, recallTaskCreateSchema.parse(body));
+  }
+
+  async generateRecallTasks(): Promise<{ created: number }> {
+    return this.request(
+      "POST",
+      "/api/v1/recall/generate",
+      recallGenerateSchema,
+    );
+  }
+
+  async sendRecallTask(id: string) {
+    return this.request(
+      "POST",
+      `/api/v1/recall/tasks/${encodeURIComponent(id)}/send`,
+      recallDeliverySchema,
+    );
+  }
+
+  async previewRecallTask(id: string): Promise<{ message: string }> {
+    return this.request(
+      "POST",
+      `/api/v1/recall/tasks/${encodeURIComponent(id)}/preview`,
+      recallPreviewSchema,
+    );
+  }
+
+  async updateRecallTask(id: string, body: RecallTaskAction): Promise<RecallTask> {
+    return this.request(
+      "PATCH",
+      `/api/v1/recall/tasks/${encodeURIComponent(id)}`,
+      recallTaskSchema,
+      recallTaskActionSchema.parse(body),
+    );
+  }
+
+  async updateRecallRule(reason: string, body: RecallRuleUpdate): Promise<RecallRule> {
+    return this.request(
+      "PATCH",
+      `/api/v1/recall/rules/${encodeURIComponent(reason)}`,
+      recallRuleSchema,
+      recallRuleUpdateSchema.parse(body),
+    );
+  }
+
+  async updateRecallPreferences(
+    patientId: string,
+    body: RecallPreferences,
+  ): Promise<RecallPreferences> {
+    return this.request(
+      "PATCH",
+      `/api/v1/recall/patients/${encodeURIComponent(patientId)}/preferences`,
+      recallPreferencesSchema,
+      recallPreferencesSchema.parse(body),
+    );
+  }
+
+  async createWaitlistEntry(body: WaitlistCreate): Promise<WaitlistEntry> {
+    return this.request(
+      "POST",
+      "/api/v1/smart-calendar/waitlist",
+      waitlistEntrySchema,
+      waitlistCreateSchema.parse(body),
+    );
+  }
+
+  async updateWaitlistStatus(
+    id: string,
+    status: "waiting" | "eligible" | "paused" | "cancelled",
+  ): Promise<WaitlistEntry> {
+    return this.request(
+      "PATCH",
+      `/api/v1/smart-calendar/waitlist/${encodeURIComponent(id)}/status`,
+      waitlistEntrySchema,
+      { status },
+    );
+  }
+
+  async createSlotOffer(body: SlotOfferCreate): Promise<SlotOffer> {
+    return this.request(
+      "POST",
+      "/api/v1/smart-calendar/offers",
+      slotOfferSchema,
+      slotOfferCreateSchema.parse(body),
+    );
   }
 
   private async request<T>(

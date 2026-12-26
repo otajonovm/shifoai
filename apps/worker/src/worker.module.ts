@@ -6,6 +6,7 @@ import { ChannelOutboundProcessor } from "./channel-outbound.processor.js";
 import { DoctorBotInboundProcessor } from "./doctor-bot-inbound.processor.js";
 import { DoctorDigestsProcessor } from "./doctor-digests.processor.js";
 import { DoctorNotificationsProcessor } from "./doctor-notifications.processor.js";
+import { RecallSmartCalendarProcessor } from "./recall-smart-calendar.processor.js";
 import { PRISMA } from "./prisma.js";
 import { WORKER_QUEUES } from "./queues.js";
 import { redisConnectionFromEnv } from "./redis.js";
@@ -26,7 +27,8 @@ export const workerAdapters = {
         defaultJobOptions:
           name === "doctor-notifications" ||
           name === "doctor-bot-inbound" ||
-          name === "doctor-digests"
+          name === "doctor-digests" ||
+          name === "reminders"
             ? {
                 attempts: 5,
                 backoff: { type: "exponential" as const, delay: 2_000 },
@@ -50,6 +52,7 @@ export const workerAdapters = {
     DoctorBotInboundProcessor,
     DoctorDigestsProcessor,
     ChannelOutboundProcessor,
+    RecallSmartCalendarProcessor,
   ],
 })
 export class WorkerModule {}

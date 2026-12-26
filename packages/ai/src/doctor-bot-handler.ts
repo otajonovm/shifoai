@@ -50,6 +50,18 @@ type ResolveRow = {
   telegram_chat_id: bigint | null;
 };
 
+type DoctorContext = {
+  transcript: string;
+  intent: string;
+  args: Record<string, unknown>;
+  expiresAt: number;
+};
+const doctorContexts = new Map<string, DoctorContext>();
+
+function contextKey(clinicId: string, telegramUserId: number): string {
+  return `${clinicId}:${telegramUserId}`;
+}
+
 const fallbackPendingStore = new MemoryDoctorPendingStore();
 
 async function resolveDoctor(prisma: PrismaClient, telegramUserId: number): Promise<ResolveRow | null> {
@@ -184,6 +196,19 @@ export async function handleDoctorBotUpdate(params: {
   }
 
   try {
+    const key = contextKey(doctor.clinic_id, telegramUserId);
+    const storedContext = doctorContexts.get(key);
+    const context =
+      storedContext && storedContext.expiresAt > Date.now()
+        ? {
+            transcript: storedContext.transcript,
+            intent: storedContext.intent,
+            args: storedContext.args,
+          }
+        : undefined;
+    if (storedContext && storedContext.expiresAt <= Date.now()) {
+      doctorContexts.delete(key);
+    }
     const clinic = await withClinic(params.prisma, doctor.clinic_id, async (tx) => {
       const [row, services] = await Promise.all([
         tx.clinic.findFirst({ where: { id: doctor.clinic_id } }),
@@ -230,7 +255,7 @@ export async function handleDoctorBotUpdate(params: {
       parsed = await parser({
         text: plainText || undefined,
         audio,
-        clinic: { clinicName: clinic.name, now: params.now, services: clinic.services },
+        clinic: { clinicName: clinic.name, now: params.now, services: clinic.services, context },
         fetchFn,
       });
     } catch (error) {
@@ -240,11 +265,47 @@ export async function handleDoctorBotUpdate(params: {
       return;
     }
 
+    doctorContexts.set(contextKey(doctor.clinic_id, telegramUserId), {
+      transcript: parsed.transcript,
+      intent: parsed.intent,
+      args: parsed.args as unknown as Record<string, unknown>,
+      expiresAt: Date.now() + 10 * 60_000,
+    });
+
     const result = await executeDoctorCommand({
       prisma: params.prisma,
       clinicId: doctor.clinic_id,
       parsed,
       voice: Boolean(voice),
+      now: params.now,
+    });
+
+    const updateId =
+      typeof params.update === "object" &&
+      params.update !== null &&
+      "update_id" in params.update &&
+      typeof params.update.update_id === "number"
+        ? String(params.update.update_id)
+        : null;
+    await withClinic(params.prisma, doctor.clinic_id, async (tx) => {
+      const history = (tx as unknown as {
+        voiceActionHistory?: {
+          create(args: { data: Record<string, unknown> }): Promise<unknown>;
+        };
+      }).voiceActionHistory;
+      await history?.create({
+        data: {
+          clinicId: doctor.clinic_id,
+          userId: doctor.user_id,
+          telegramUserId,
+          messageId: updateId,
+          intent: parsed.intent,
+          actionSummary: parsed.intent,
+          confirmationStatus: result.kind === "confirm" ? "pending" : "not_required",
+          executionStatus: result.kind === "confirm" ? "queued" : "executed",
+          executedAt: result.kind === "confirm" ? null : new Date(),
+        },
+      }).catch(() => undefined);
     });
 
     if (result.kind === "confirm" && result.payload) {
@@ -494,11 +555,49 @@ async function handlePendingCallback(params: {
     return;
   }
 
-  const resultText = await applyDoctorPendingPayload({
-    prisma: params.prisma,
-    clinicId: params.doctor.clinic_id,
-    userId: params.doctor.user_id,
-    payload: consumed.payload,
+  let resultText: string;
+  try {
+    resultText = await applyDoctorPendingPayload({
+      prisma: params.prisma,
+      clinicId: params.doctor.clinic_id,
+      userId: params.doctor.user_id,
+      payload: consumed.payload,
+    });
+    await params.pendingStore.complete(
+      params.doctor.clinic_id,
+      params.pendingId,
+      "succeeded",
+    );
+  } catch (error) {
+    await params.pendingStore.complete(
+      params.doctor.clinic_id,
+      params.pendingId,
+      "failed",
+      error instanceof Error ? "backend_execution_failed" : "unknown_execution_error",
+    );
+    resultText =
+      consumed.payload.language === "ru"
+        ? "Действие не выполнено из-за внутренней ошибки."
+        : "Amal ichki xato tufayli bajarilmadi.";
+  }
+  await withClinic(params.prisma, params.doctor.clinic_id, async (tx) => {
+    const history = (tx as unknown as {
+      voiceActionHistory?: {
+        create(args: { data: Record<string, unknown> }): Promise<unknown>;
+      };
+    }).voiceActionHistory;
+    await history?.create({
+      data: {
+        clinicId: params.doctor.clinic_id,
+        userId: params.doctor.user_id,
+        telegramUserId: existing.telegramUserId,
+        intent: consumed.payload.intent,
+        actionSummary: consumed.payload.intent,
+        confirmationStatus: "confirmed",
+        executionStatus: "executed",
+        executedAt: new Date(),
+      },
+    }).catch(() => undefined);
   });
   await finish(resultText);
 }
