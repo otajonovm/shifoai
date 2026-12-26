@@ -1,5 +1,9 @@
 import { withClinic, type PrismaClient } from "@shifoai/db";
-import type { DoctorCommandParse } from "@shifoai/schemas";
+import type {
+  DoctorCommandArgs,
+  DoctorCommandClarification,
+  DoctorCommandParse,
+} from "@shifoai/schemas";
 import {
   doctorVoiceAttachment,
   DOCTOR_VOICE_MAX_BYTES,
@@ -41,6 +45,7 @@ import {
   webAppUrlFromEnv,
   type TelegramReplyMarkup,
 } from "./doctor-telegram.js";
+import { extractCheckoutAmounts } from "./uzs-amount.js";
 
 type ConsumeRow = { clinic_id: string; user_id: string; clinic_name: string };
 type ResolveRow = {
@@ -65,6 +70,39 @@ function pendingStoreFor(prisma: PrismaClient, override?: DoctorPendingStore): D
     return new PrismaDoctorPendingStore(prisma);
   }
   return fallbackPendingStore;
+}
+
+function clarificationFieldResolved(field: string, args: DoctorCommandArgs): boolean {
+  if (field === "patientName" || field === "query" || field === "phone") {
+    return Boolean(args.patientName || args.query || args.phone);
+  }
+  return args[field as keyof DoctorCommandArgs] !== undefined;
+}
+
+function mergeClarification(
+  previous: DoctorCommandClarification,
+  next: DoctorCommandParse,
+): DoctorCommandParse {
+  const args = { ...previous.args, ...next.args };
+  const missing = [...new Set([...previous.missing, ...next.missing])].filter(
+    (field) => !clarificationFieldResolved(field, args),
+  );
+  return {
+    ...next,
+    intent: previous.intent,
+    args,
+    missing,
+  };
+}
+
+function sanitizeCheckoutAmounts(parsed: DoctorCommandParse): DoctorCommandParse {
+  if (parsed.intent !== "complete_visit") return parsed;
+  const extracted = extractCheckoutAmounts(parsed.transcript);
+  const args = { ...parsed.args };
+  if (extracted.paidAmountUzs === null) delete args.paidAmountUzs;
+  if (extracted.debtAmountUzs === null) delete args.debtAmountUzs;
+  delete args.settleAmountUzs;
+  return { ...parsed, args };
 }
 
 export async function handleDoctorBotUpdate(params: {
@@ -226,10 +264,21 @@ export async function handleDoctorBotUpdate(params: {
     }
 
     let parsed: DoctorCommandParse;
+    const pendingStore = pendingStoreFor(params.prisma, params.pendingStore);
+    const previousClarification = await pendingStore.findLatestClarification({
+      clinicId: doctor.clinic_id,
+      userId: doctor.user_id,
+      telegramUserId,
+      telegramChatId: chatId,
+      now: params.now,
+    });
     try {
       parsed = await parser({
         text: plainText || undefined,
         audio,
+        continuation: previousClarification?.payload.clarification
+          ? { ...previousClarification.payload.clarification, args: {} }
+          : undefined,
         clinic: { clinicName: clinic.name, now: params.now, services: clinic.services },
         fetchFn,
       });
@@ -239,6 +288,14 @@ export async function handleDoctorBotUpdate(params: {
       await send(chatId, copy.parseFailed);
       return;
     }
+    parsed = sanitizeCheckoutAmounts(parsed);
+
+    const clarification = previousClarification?.payload.clarification;
+    if (clarification && parsed.continuesPrevious !== false) {
+      parsed = mergeClarification(clarification, parsed);
+    } else if (previousClarification) {
+      await pendingStore.consume(doctor.clinic_id, previousClarification.id, params.now);
+    }
 
     const result = await executeDoctorCommand({
       prisma: params.prisma,
@@ -247,9 +304,33 @@ export async function handleDoctorBotUpdate(params: {
       voice: Boolean(voice),
     });
 
+    if (previousClarification && result.kind === "confirm") {
+      await pendingStore.consume(doctor.clinic_id, previousClarification.id, params.now);
+    }
+
+    if (result.clarification) {
+      if (previousClarification) {
+        await pendingStore.consume(doctor.clinic_id, previousClarification.id, params.now);
+      }
+      await pendingStore.create({
+        clinicId: doctor.clinic_id,
+        userId: doctor.user_id,
+        telegramUserId,
+        telegramChatId: chatId,
+        payload: {
+          language: result.clarification.language,
+          intent: result.clarification.intent,
+          summary: "Doctor command clarification",
+          clarification: result.clarification,
+        },
+        now: params.now,
+      });
+    } else if (previousClarification && result.kind === "reply") {
+      await pendingStore.consume(doctor.clinic_id, previousClarification.id, params.now);
+    }
+
     if (result.kind === "confirm" && result.payload) {
-      const store = pendingStoreFor(params.prisma, params.pendingStore);
-      const pending = await store.create({
+      const pending = await pendingStore.create({
         clinicId: doctor.clinic_id,
         userId: doctor.user_id,
         telegramUserId,

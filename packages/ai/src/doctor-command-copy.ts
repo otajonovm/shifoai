@@ -48,10 +48,11 @@ const UZ: Copy = {
   tooLarge: "Ovozli xabar juda katta. 5 MB dan kichikroq yuboring.",
   tooLong: "Ovozli xabar juda uzun. 2 daqiqadan qisqaroq yuboring.",
   downloadFailed: "Ovozli xabarni yuklab bo'lmadi. Qayta yuboring yoki matn bilan yozing.",
-  parseFailed: "Buyruqni tushunmadim. Qisqaroq qilib qayta ayting yoki yozing.",
+  parseFailed:
+    "Xabaringizni aniq tushunmadim. Nima qilish kerakligini odatiy gap bilan qayta ayting; ism, sana yoki summani alohida xabarda ham qo'shishingiz mumkin.",
   geminiMissing: "Ovoz va matn buyruqlari hozir ishlamayapti. /today yoki Mini-ilovani oching.",
   unknown:
-    "Buyruqni tushunmadim. Masalan: bugungi qabullar, ertaga bo'sh vaqtlar, yoki bemorni qabulga yozish.",
+    "Nima qilish kerakligini odatiy gap bilan ayting — masalan, qabulni yakunlash, yangi qabul yozish yoki qarzni qayd etish.",
   confirm: "✅ Tasdiqlash",
   cancel: "❌ Bekor qilish",
   confirmed: "Tasdiqlandi.",
@@ -74,10 +75,11 @@ const RU: Copy = {
   tooLarge: "Голосовое сообщение слишком большое. Пришлите файл меньше 5 МБ.",
   tooLong: "Голосовое сообщение слишком длинное. Пришлите запись короче 2 минут.",
   downloadFailed: "Не удалось скачать голосовое сообщение. Пришлите ещё раз или напишите текстом.",
-  parseFailed: "Не понял команду. Повторите короче голосом или текстом.",
+  parseFailed:
+    "Не совсем понял сообщение. Опишите обычными словами, что нужно сделать; имя, дату или сумму можно добавить отдельным сообщением.",
   geminiMissing: "Голосовые и текстовые команды сейчас недоступны. Отправьте /today или откройте мини-приложение.",
   unknown:
-    "Не понял команду. Например: записи на сегодня, свободное время на завтра или записать пациента.",
+    "Опишите обычными словами, что нужно сделать — например, завершить приём, записать пациента или отметить оплату.",
   confirm: "✅ Подтвердить",
   cancel: "❌ Отмена",
   confirmed: "Подтверждено.",

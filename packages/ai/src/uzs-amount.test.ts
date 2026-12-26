@@ -23,4 +23,27 @@ describe("UZS amount parsing", () => {
       settleAmountUzs: 150_000,
     });
   });
+
+  it("does not mistake a service price for money collected", () => {
+    expect(extractCheckoutAmounts("400 000 so'mlik plomba qo'ydik")).toEqual({
+      paidAmountUzs: null,
+      debtAmountUzs: null,
+      settleAmountUzs: null,
+    });
+  });
+
+  it("associates nearby payment and debt amounts with their own words", () => {
+    expect(extractCheckoutAmounts("450 ming to'ladi va 150 ming qarz qoldi")).toMatchObject({
+      paidAmountUzs: 450_000,
+      debtAmountUzs: 150_000,
+      settleAmountUzs: null,
+    });
+  });
+
+  it("recognizes an explicitly unpaid visit as zero paid", () => {
+    expect(extractCheckoutAmounts("Pul bermadi, 500 ming qarz qoldi")).toMatchObject({
+      paidAmountUzs: 0,
+      debtAmountUzs: 500_000,
+    });
+  });
 });

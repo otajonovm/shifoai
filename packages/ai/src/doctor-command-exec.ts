@@ -1,5 +1,6 @@
 import { withClinic, type ClinicTransaction, type PrismaClient } from "@shifoai/db";
 import type {
+  DoctorCommandClarification,
   DoctorCommandLanguage,
   DoctorCommandParse,
   DoctorPendingPayload,
@@ -25,6 +26,7 @@ export interface DoctorCommandExecResult {
   kind: "reply" | "confirm";
   text: string;
   payload?: DoctorPendingPayload;
+  clarification?: DoctorCommandClarification;
 }
 
 function normalizeName(value: string): string {
@@ -38,13 +40,43 @@ function namesMatch(fullName: string, query: string): boolean {
   return left === right || left.includes(right) || right.includes(left);
 }
 
+function commandFieldProvided(field: string, args: DoctorCommandParse["args"]): boolean {
+  if (field === "patientName" || field === "query" || field === "phone") {
+    return Boolean(args.patientName || args.query || args.phone);
+  }
+  return args[field as keyof DoctorCommandParse["args"]] !== undefined;
+}
+
+function ambiguityReply(language: DoctorCommandLanguage, patientAmbiguous: boolean): string {
+  if (patientAmbiguous) {
+    return language === "ru"
+      ? "Под этот телефон подходят несколько пациентов. Назовите полное имя."
+      : "Bu telefon bir nechta bemorga mos keldi. To'liq ismni ayting.";
+  }
+  return language === "ru"
+    ? "Несколько записей. Уточните дату или время."
+    : "Bir nechta qabul topildi. Sana yoki vaqtni aniqlashtiring.";
+}
+
 function formatWhen(date: Date): string {
   return `${tashkentYmd(date)} ${tashkentHm(date)}`;
 }
 
 function requiredMissing(parsed: DoctorCommandParse): string[] {
-  const missing = new Set(parsed.missing);
   const args = parsed.args;
+  const checkoutAmounts =
+    parsed.intent === "complete_visit" ? extractCheckoutAmounts(parsed.transcript) : null;
+  const missing = new Set(
+    parsed.missing.filter((field) => {
+      if (checkoutAmounts && field === "paidAmountUzs" && checkoutAmounts.paidAmountUzs !== null) {
+        return false;
+      }
+      if (checkoutAmounts && field === "debtAmountUzs" && checkoutAmounts.debtAmountUzs !== null) {
+        return false;
+      }
+      return !commandFieldProvided(field, args);
+    }),
+  );
   if (parsed.intent === "create_appointment") {
     if (!args.patientName) missing.add("patientName");
     if (!args.date) missing.add("date");
@@ -66,6 +98,14 @@ function requiredMissing(parsed: DoctorCommandParse): string[] {
   if (parsed.intent === "update_appointment_status" && !args.status) missing.add("status");
   if (parsed.intent === "complete_visit" || parsed.intent === "settle_debt") {
     if (!args.patientName && !args.query && !args.phone) missing.add("patientName");
+  }
+  if (parsed.intent === "complete_visit") {
+    if (args.paidAmountUzs === undefined && checkoutAmounts?.paidAmountUzs === null) {
+      missing.add("paidAmountUzs");
+    }
+    if (args.debtAmountUzs === undefined && checkoutAmounts?.debtAmountUzs === null) {
+      missing.add("debtAmountUzs");
+    }
   }
   if (parsed.intent === "upsert_patient" && !args.patientName) missing.add("patientName");
   if (parsed.intent === "patient_search" && !args.patientName && !args.phone && !args.query) {
@@ -138,9 +178,10 @@ async function findPatients(
 async function findAppointments(
   tx: ClinicTransaction,
   clinicId: string,
-  query: { name?: string; date?: string; time?: string },
+  query: { name?: string; phone?: string; date?: string; time?: string },
 ) {
   const bounds = query.date ? tashkentDayBounds(query.date) : null;
+  const phone = query.phone ? normalizeAiBookingPhone(query.phone) : null;
   const rows = await tx.appointment.findMany({
     where: {
       clinicId,
@@ -155,7 +196,12 @@ async function findAppointments(
     take: 100,
   });
   return rows.filter((row) => {
-    if (query.name && !namesMatch(row.patient.fullName, query.name)) return false;
+    if (query.name || query.phone) {
+      const nameMatches = query.name ? namesMatch(row.patient.fullName, query.name) : false;
+      const phoneMatches =
+        phone?.ok === true && row.patient.phoneE164 === phone.phone;
+      if (!nameMatches && !phoneMatches) return false;
+    }
     if (query.time && tashkentHm(row.startsAt) !== query.time) return false;
     return true;
   });
@@ -205,17 +251,32 @@ function resolveAmount(
 async function findVisitAppointment(
   tx: ClinicTransaction,
   clinicId: string,
-  query: { name?: string; date?: string; time?: string },
+  query: { name?: string; phone?: string; date?: string; time?: string },
   preferDebt = false,
 ) {
-  const named = await findAppointments(tx, clinicId, query);
-  const pool = named.length
-    ? named
-    : query.name
-      ? await findAppointments(tx, clinicId, { name: query.name })
+  const named = query.name
+    ? await findAppointments(tx, clinicId, {
+        name: query.name,
+        date: query.date,
+        time: query.time,
+      })
+    : [];
+  const byPhone =
+    named.length === 0 && query.phone
+      ? await findAppointments(tx, clinicId, {
+          phone: query.phone,
+          date: query.date,
+          time: query.time,
+        })
       : [];
+  const pool = named.length ? named : byPhone;
   const usable = pool.filter((row) => row.status !== "cancelled");
-  if (!usable.length) return { matches: [] as typeof usable, appointment: null };
+  if (!usable.length) {
+    return { matches: [] as typeof usable, appointment: null, ambiguousPatient: false };
+  }
+  if (new Set(usable.map((row) => row.patientId)).size > 1) {
+    return { matches: usable, appointment: null, ambiguousPatient: true };
+  }
   const today = tashkentYmd();
   const todayRows = usable.filter((row) => tashkentYmd(row.startsAt) === today);
   const ranked = (todayRows.length ? todayRows : usable).slice().sort((a, b) => {
@@ -229,12 +290,12 @@ async function findVisitAppointment(
     return b.startsAt.getTime() - a.startsAt.getTime();
   });
   if (ranked.length > 1 && query.date && query.time) {
-    return { matches: ranked, appointment: ranked[0] ?? null };
+    return { matches: ranked, appointment: ranked[0] ?? null, ambiguousPatient: false };
   }
   if (ranked.length > 1 && todayRows.length > 1 && !query.time) {
-    return { matches: ranked, appointment: null };
+    return { matches: ranked, appointment: null, ambiguousPatient: false };
   }
-  return { matches: ranked, appointment: ranked[0] ?? null };
+  return { matches: ranked, appointment: ranked[0] ?? null, ambiguousPatient: false };
 }
 
 function periodBounds(period: "today" | "week" | "month" | undefined, date?: string) {
@@ -278,7 +339,17 @@ export async function executeDoctorCommand(params: {
     return { kind: "reply", text: prefix + (params.parsed.reply || copy.unknown) };
   }
   if (missing.length) {
-    return { kind: "reply", text: prefix + missingFieldsReply(language, missing) };
+    return {
+      kind: "reply",
+      text: prefix + missingFieldsReply(language, missing),
+      clarification: {
+        intent: params.parsed.intent,
+        language,
+        args: params.parsed.args,
+        missing,
+        reason: "missing_fields",
+      },
+    };
   }
 
   return withClinic(params.prisma, params.clinicId, async (tx) => {
@@ -802,23 +873,39 @@ export async function executeDoctorCommand(params: {
       const note = args.clinicalNote ?? args.notes ?? null;
       const picked = await findVisitAppointment(tx, params.clinicId, {
         name: args.patientName ?? args.query,
+        phone: args.phone,
         date: args.date,
         time: args.time,
       });
       if (!picked.appointment && picked.matches.length > 1) {
+        const patientAmbiguous = picked.ambiguousPatient;
         return {
           kind: "reply",
-          text:
-            prefix +
-            (language === "ru"
-              ? "Несколько записей. Уточните дату или время."
-              : "Bir nechta qabul topildi. Sana yoki vaqtni aniqlashtiring."),
+          text: prefix + ambiguityReply(language, patientAmbiguous),
+          clarification: {
+            intent: params.parsed.intent,
+            language,
+            args,
+            missing: patientAmbiguous ? ["patientName"] : ["date", "time"],
+            reason: patientAmbiguous ? "patient_ambiguous" : "appointment_ambiguous",
+          },
         };
       }
       if (!picked.appointment) {
         return {
           kind: "reply",
-          text: prefix + (language === "ru" ? "Запись не найдена." : "Qabul topilmadi."),
+          text:
+            prefix +
+            (language === "ru"
+              ? "Пациента или приём не нашёл. Назовите полное имя или номер телефона — продолжу это действие."
+              : "Bemor yoki qabulni topolmadim. To'liq ism yoki telefon raqamini ayting — shu amalni davom ettiraman."),
+          clarification: {
+            intent: params.parsed.intent,
+            language,
+            args,
+            missing: ["patientName"],
+            reason: "appointment_not_found",
+          },
         };
       }
       const appointment = picked.appointment;
@@ -856,25 +943,41 @@ export async function executeDoctorCommand(params: {
         params.clinicId,
         {
           name: args.patientName ?? args.query,
+          phone: args.phone,
           date: args.date,
           time: args.time,
         },
         true,
       );
       if (!picked.appointment && picked.matches.length > 1) {
+        const patientAmbiguous = picked.ambiguousPatient;
         return {
           kind: "reply",
-          text:
-            prefix +
-            (language === "ru"
-              ? "Несколько записей. Уточните дату или время."
-              : "Bir nechta qabul topildi. Sana yoki vaqtni aniqlashtiring."),
+          text: prefix + ambiguityReply(language, patientAmbiguous),
+          clarification: {
+            intent: params.parsed.intent,
+            language,
+            args,
+            missing: patientAmbiguous ? ["patientName"] : ["date", "time"],
+            reason: patientAmbiguous ? "patient_ambiguous" : "appointment_ambiguous",
+          },
         };
       }
       if (!picked.appointment) {
         return {
           kind: "reply",
-          text: prefix + (language === "ru" ? "Запись не найдена." : "Qabul topilmadi."),
+          text:
+            prefix +
+            (language === "ru"
+              ? "Пациента или приём не нашёл. Назовите полное имя или номер телефона — продолжу это действие."
+              : "Bemor yoki qabulni topolmadim. To'liq ism yoki telefon raqamini ayting — shu amalni davom ettiraman."),
+          clarification: {
+            intent: params.parsed.intent,
+            language,
+            args,
+            missing: ["patientName"],
+            reason: "appointment_not_found",
+          },
         };
       }
       const appointment = picked.appointment;

@@ -42,4 +42,20 @@ describe("doctor bot command schemas", () => {
     });
     expect(parsed.createAppointment?.phoneE164).toBe("+998901234567");
   });
+
+  it("accepts a short-lived clarification state for a command missing its patient", () => {
+    const parsed = doctorPendingPayloadSchema.parse({
+      language: "uz",
+      intent: "complete_visit",
+      summary: "Doctor command clarification",
+      clarification: {
+        language: "uz",
+        intent: "complete_visit",
+        args: {},
+        missing: ["patientName"],
+        reason: "missing_fields",
+      },
+    });
+    expect(parsed.clarification?.missing).toEqual(["patientName"]);
+  });
 });

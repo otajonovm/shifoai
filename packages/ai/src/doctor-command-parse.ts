@@ -1,4 +1,5 @@
 import {
+  type DoctorCommandClarification,
   doctorCommandParseSchema,
   type DoctorCommandParse,
 } from "@shifoai/schemas";
@@ -17,6 +18,7 @@ export interface DoctorCommandClinicContext {
 export interface DoctorCommandParseInput {
   text?: string;
   audio?: { bytes: Uint8Array; mimeType: string };
+  continuation?: DoctorCommandClarification;
   clinic: DoctorCommandClinicContext;
   fetchFn?: typeof fetch;
   apiKey?: string | null;
@@ -67,6 +69,7 @@ export function buildDoctorCommandSystemPrompt(clinic: DoctorCommandClinicContex
   return [
     "Siz ShifoAI shifokor yordamchisisiz. Yakka stomatolog Telegram orqali ovoz yoki matn bilan kabinetni boshqaradi.",
     "Vazifa: ovozni transkripsiya qiling (agar audio bo'lsa) va bitta JSON qaytaring. Markdown yozmang.",
+    "Shifokor buyruqni odatiy, erkin gap bilan aytishi mumkin; qat'iy shablon talab qilmang. Bir gapdan ism, sana, vaqt, xizmat, to'lov va izohni ajrating.",
     "Til: o'zbek lotin, o'zbek kirill yoki rus. language maydoni uz yoki ru bo'lsin.",
     "Sana va vaqtni faqat Asia/Tashkent (UTC+5) bo'yicha yeching.",
     `Hozir: ${clock.date} (${clock.weekdayUz} / ${clock.weekdayRu}), soat ${clock.time}.`,
@@ -74,13 +77,17 @@ export function buildDoctorCommandSystemPrompt(clinic: DoctorCommandClinicContex
     "bugun/сегодня = bugungi sana. ertaga/завтра = ertangi sana. indinga = ertadan keyingi kun.",
     "soat 3 da / в 3 часа kabi iboralarni HH:mm ga aylantiring. Klinika odatda kunduzi ishlaydi; 3 deyilsa 15:00, 9 deyilsa 09:00.",
     "Majburiy maydon yetishmasa (masalan yozish uchun sana yoki vaqt), intentni saqlang va missing massiviga yozing. Vaqtni o'ylab topmang.",
+    "Agar oldingi buyruq konteksti berilgan bo'lsa, yangi xabar yetishmayotgan ma'lumotga javob bo'lishi mumkin. Bunday paytda intentni o'zgartirmang, faqat yangi xabarda aytilgan maydonlarni qaytaring va continuesPrevious=true deb belgilang. Oldingi qiymatlarni tizim o'zi saqlaydi; ularni taxmin qilmang. Faqat foydalanuvchi aniq yangi topshiriq boshlasa continuesPrevious=false bo'lsin.",
+    "Bemorni ism, familiya yoki telefon orqali aniqlash mumkin. Ism/telefon noaniq bo'lsa, taxmin qilmang; missing ichida patientName yoki query qoldiring.",
+    "Bitta xabarda bir necha ketma-ket o'zgarish so'ralsa (masalan, bemor yaratish, qabul yozish va qabulni yakunlash), ularni bitta amal deb talqin qilmang. Qaysi qadamni bajarishni aniqlashtiring; hech bir mutatsiyani o'zingizcha o'tkazib yubormang.",
     "JSON schema:",
-    '{ "language":"uz"|"ru", "transcript":"...", "intent":"...", "missing":[], "reply":"", "args":{ "date":"YYYY-MM-DD", "dateTo":"YYYY-MM-DD", "time":"HH:mm", "newDate":"YYYY-MM-DD", "newTime":"HH:mm", "patientName":"", "phone":"", "serviceName":"", "durationMinutes":30, "notes":"", "status":"scheduled|confirmed|completed|cancelled|no_show", "query":"", "paidAmountUzs":450000, "debtAmountUzs":150000, "settleAmountUzs":150000, "clinicalNote":"", "period":"today|week|month" } }',
+    '{ "language":"uz"|"ru", "transcript":"...", "intent":"...", "continuesPrevious":true|false, "missing":[], "reply":"", "args":{ "date":"YYYY-MM-DD", "dateTo":"YYYY-MM-DD", "time":"HH:mm", "newDate":"YYYY-MM-DD", "newTime":"HH:mm", "patientName":"", "phone":"", "serviceName":"", "durationMinutes":30, "notes":"", "status":"scheduled|confirmed|completed|cancelled|no_show", "query":"", "paidAmountUzs":450000, "debtAmountUzs":150000, "settleAmountUzs":150000, "clinicalNote":"", "period":"today|week|month" } }',
     "intent qiymatlari: schedule_lookup, free_slots, patient_search, conversations, daily_summary, create_appointment, reschedule_appointment, cancel_appointment, update_appointment_status, upsert_patient, pause_ai, resume_ai, complete_visit, settle_debt, revenue_report, debtors_list, clarify, unknown.",
     "Read-only: schedule_lookup, free_slots, patient_search, conversations, daily_summary, revenue_report, debtors_list.",
     "Mutating: create_appointment, reschedule_appointment, cancel_appointment, update_appointment_status, upsert_patient, pause_ai, resume_ai, complete_visit, settle_debt.",
     "Pul: 450 ming = 450000, 1.2 million / 1.5 mln = 1200000 / 1500000, 450 000 = 450000. paidAmountUzs to'langan, debtAmountUzs qolgan qarz.",
     "complete_visit: qabul tugadi, to'lov va izoh. settle_debt: qarzni to'lash. revenue_report: kassa/tushum. debtors_list: qarzdorlar.",
+    "Narx va to'lovni aralashtirmang: '400 ming so'mlik plomba qildim' xizmat narxi, bu pul olindi degani emas. paidAmountUzs faqat bemor to'lagani aniq aytilganda; debtAmountUzs faqat qarz aniq aytilganda berilsin. Ulardan biri noma'lum bo'lsa, missing ga yozing.",
     "period: bugun/сегодня=today, shu hafta=week, shu oy/oylik=month.",
     "status: tasdiqla/подтверди -> confirmed; keldi/пришёл -> completed; kelmadi/не пришёл -> no_show; bekor/отмени -> cancelled.",
     "Klinika xizmatlari:",
@@ -101,9 +108,15 @@ export async function parseDoctorCommandWithGemini(
   const userText = input.text?.trim() ?? "";
   const parts: Array<Record<string, unknown>> = [
     {
-      text: userText
-        ? `Shifokor matni:\n${userText}`
-        : "Shifokor ovozli xabar yubordi. Avval transkripsiya qiling, keyin intentni JSON qilib qaytaring.",
+      text: input.continuation
+        ? [
+            "Oldingi buyruq konteksti (agar yangi xabar javob bo'lsa, uni davom ettiring):",
+            JSON.stringify(input.continuation),
+            userText ? `Yangi xabar:\n${userText}` : "Yangi xabar ovozli; audioni transkripsiya qiling.",
+          ].join("\n")
+        : userText
+          ? `Shifokor matni:\n${userText}`
+          : "Shifokor ovozli xabar yubordi. Avval transkripsiya qiling, keyin intentni JSON qilib qaytaring.",
     },
   ];
   if (input.audio) {

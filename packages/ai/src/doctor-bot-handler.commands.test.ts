@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@shifoai/db";
 import { handleDoctorBotUpdate } from "./doctor-bot-handler.js";
-import { parseDoctorCommandWithGemini } from "./doctor-command-parse.js";
+import {
+  parseDoctorCommandWithGemini,
+  type DoctorCommandParseInput,
+} from "./doctor-command-parse.js";
 import { MemoryDoctorPendingStore } from "./doctor-pending.js";
 import { normalizeAiBookingPhone } from "./phone.js";
 
@@ -803,6 +806,202 @@ describe("voice checkout and debt commands", () => {
     expect(prisma.__appointments[0]?.status).toBe("completed");
     expect(prisma.__appointments[0]?.paidAmountUzs).toBe(450000);
     expect(prisma.__appointments[0]?.debtAmountUzs).toBe(150000);
+  });
+
+  it("keeps an incomplete command and resolves the patient from a later phone answer", async () => {
+    const prisma = createClinicPrisma();
+    const fetchFn = telegramFetch();
+    const pendingStore = new MemoryDoctorPendingStore();
+    const parseCommand = vi.fn(async (input: DoctorCommandParseInput) => {
+      if (!input.continuation) {
+        return {
+          language: "uz" as const,
+          transcript: "Qabul yakunlandi, 400 ming to'lov, qarz yo'q va plomba",
+          intent: "complete_visit" as const,
+          missing: ["patientName"],
+          args: { paidAmountUzs: 400000, debtAmountUzs: 0, clinicalNote: "Plomba" },
+        };
+      }
+
+      expect(input.continuation.args).toEqual({});
+      if (input.continuation.reason === "missing_fields") {
+        expect(input.continuation.intent).toBe("complete_visit");
+        return {
+          language: "uz" as const,
+          transcript: "Bemorning ismi Masudbek",
+          intent: "upsert_patient" as const,
+          missing: [],
+          args: { patientName: "Masudbek" },
+        };
+      }
+      expect(input.continuation.reason).toBe("appointment_not_found");
+      return {
+        language: "uz" as const,
+        transcript: "Telefon raqami 90 123 45 67",
+        intent: "patient_search" as const,
+        missing: [],
+        args: { phone: "90 123 45 67" },
+      };
+    });
+
+    await handleDoctorBotUpdate({
+      prisma,
+      update: {
+        update_id: 84,
+        message: {
+          message_id: 44,
+          text: "Qabul yakunlandi, 400 ming to'lov, qarz yo'q va plomba",
+          chat: { id: CHAT_ID },
+          from: { id: TELEGRAM_USER_ID },
+        },
+      },
+      token: BOT_TOKEN,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      pendingStore,
+      parseCommand,
+      now: new Date("2026-12-25T06:00:00.000Z"),
+    });
+    expect(sentTexts(fetchFn)[0]).toContain("bemor ismi");
+
+    fetchFn.mockClear();
+    await handleDoctorBotUpdate({
+      prisma,
+      update: {
+        update_id: 85,
+        message: {
+          message_id: 45,
+          text: "Bemorning ismi Masudbek",
+          chat: { id: CHAT_ID },
+          from: { id: TELEGRAM_USER_ID },
+        },
+      },
+      token: BOT_TOKEN,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      pendingStore,
+      parseCommand,
+      now: new Date("2026-12-25T06:01:00.000Z"),
+    });
+
+    expect(sentTexts(fetchFn)[0]).toContain("topolmadim");
+    fetchFn.mockClear();
+    await handleDoctorBotUpdate({
+      prisma,
+      update: {
+        update_id: 86,
+        message: {
+          message_id: 46,
+          text: "Telefon raqami 90 123 45 67",
+          chat: { id: CHAT_ID },
+          from: { id: TELEGRAM_USER_ID },
+        },
+      },
+      token: BOT_TOKEN,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      pendingStore,
+      parseCommand,
+      now: new Date("2026-12-25T06:02:00.000Z"),
+    });
+
+    expect(parseCommand).toHaveBeenCalledTimes(3);
+    expect(sentTexts(fetchFn)[0]).toContain("Alisher Karimov");
+    expect(sentTexts(fetchFn)[0]).toContain("400 000 so'm");
+    expect(sentPayloads(fetchFn)[0]?.reply_markup).toBeDefined();
+  });
+
+  it("asks for payment and debt instead of treating a service price as collected cash", async () => {
+    const fetchFn = telegramFetch();
+    await handleDoctorBotUpdate({
+      prisma: createClinicPrisma(),
+      update: {
+        update_id: 87,
+        message: {
+          message_id: 47,
+          text: "Qabulda 400 000 so'mlik plomba qildim",
+          chat: { id: CHAT_ID },
+          from: { id: TELEGRAM_USER_ID },
+        },
+      },
+      token: BOT_TOKEN,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      pendingStore: new MemoryDoctorPendingStore(),
+      parseCommand: async () => ({
+        language: "uz",
+        transcript: "Qabulda 400 000 so'mlik plomba qildim",
+        intent: "complete_visit",
+        missing: [],
+        args: {
+          patientName: "Alisher Karimov",
+          paidAmountUzs: 400000,
+          debtAmountUzs: 0,
+          clinicalNote: "Plomba",
+        },
+      }),
+      now: new Date("2026-12-25T06:00:00.000Z"),
+    });
+
+    expect(sentTexts(fetchFn)[0]).toContain("to'langan summa");
+    expect(sentTexts(fetchFn)[0]).toContain("qarz");
+    expect(JSON.stringify(sentPayloads(fetchFn)[0]?.reply_markup ?? {})).not.toContain("Tasdiqlash");
+  });
+
+  it("asks for a full name when a shared family phone matches multiple patients", async () => {
+    const fetchFn = telegramFetch();
+    const appointment = {
+      id: APPT_ID,
+      clinicId: CLINIC_ID,
+      patientId: PATIENT_ID,
+      serviceId: SERVICE_ID,
+      startsAt: new Date("2026-12-25T05:00:00.000Z"),
+      endsAt: new Date("2026-12-25T05:30:00.000Z"),
+      bufferMinutes: 5,
+      status: "confirmed" as const,
+      paidAmountUzs: 0,
+      debtAmountUzs: 0,
+      clinicalNote: null,
+      patient: { fullName: "Alisher Karimov", phoneE164: "+998901234567" },
+      service: { name: "Plomba", durationMinutes: 30 },
+    };
+    await handleDoctorBotUpdate({
+      prisma: createClinicPrisma({
+        appointments: [
+          appointment,
+          {
+            ...appointment,
+            id: "appt02family",
+            patientId: "pat02family",
+            patient: { fullName: "Family Member", phoneE164: "+998901234567" },
+          },
+        ],
+      }),
+      update: {
+        update_id: 88,
+        message: {
+          message_id: 48,
+          text: "Telefon 90 123 45 67, 400 ming to'ladi, qarz yo'q",
+          chat: { id: CHAT_ID },
+          from: { id: TELEGRAM_USER_ID },
+        },
+      },
+      token: BOT_TOKEN,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      pendingStore: new MemoryDoctorPendingStore(),
+      parseCommand: async () => ({
+        language: "uz",
+        transcript: "Telefon 90 123 45 67, 400 ming to'ladi, qarz yo'q",
+        intent: "complete_visit",
+        missing: [],
+        args: {
+          phone: "90 123 45 67",
+          paidAmountUzs: 400000,
+          debtAmountUzs: 0,
+        },
+      }),
+      now: new Date("2026-12-25T06:00:00.000Z"),
+    });
+
+    expect(sentTexts(fetchFn)[0]).toContain("bir nechta bemorga");
+    expect(sentTexts(fetchFn)[0]).toContain("To'liq ism");
+    expect(JSON.stringify(sentPayloads(fetchFn)[0]?.reply_markup ?? {})).not.toContain("Tasdiqlash");
   });
 
   it("replies immediately with cashbox and debtors without confirmation", async () => {

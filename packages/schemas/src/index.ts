@@ -254,6 +254,8 @@ export {
   doctorBotStatusSchema,
   doctorBotUnlinkResponseSchema,
   doctorBotWebhookAckSchema,
+  doctorCommandArgsSchema,
+  doctorCommandClarificationSchema,
   doctorCommandIntentSchema,
   doctorCommandLanguageSchema,
   doctorCommandParseSchema,
@@ -263,6 +265,8 @@ export {
 } from "./doctor-bot.js";
 export type {
   DoctorAppointmentStatus,
+  DoctorCommandArgs,
+  DoctorCommandClarification,
   DoctorBotLinkTokenResponse,
   DoctorBotStatus,
   DoctorBotUnlinkResponse,

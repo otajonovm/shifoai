@@ -28,6 +28,13 @@ export interface DoctorPendingStore {
     now?: Date;
   }): Promise<DoctorPendingRecord>;
   get(clinicId: string, id: string): Promise<DoctorPendingRecord | null>;
+  findLatestClarification(input: {
+    clinicId: string;
+    userId: string;
+    telegramUserId: number;
+    telegramChatId: string;
+    now?: Date;
+  }): Promise<DoctorPendingRecord | null>;
   consume(clinicId: string, id: string, now?: Date): Promise<DoctorPendingRecord | null>;
 }
 
@@ -70,6 +77,31 @@ export class MemoryDoctorPendingStore implements DoctorPendingStore {
     const row = this.rows.get(id);
     if (!row || row.clinicId !== clinicId) return null;
     return row;
+  }
+
+  async findLatestClarification(input: {
+    clinicId: string;
+    userId: string;
+    telegramUserId: number;
+    telegramChatId: string;
+    now?: Date;
+  }): Promise<DoctorPendingRecord | null> {
+    const now = input.now ?? new Date();
+    return (
+      [...this.rows.values()]
+        .reverse()
+        .filter(
+          (row) =>
+            row.clinicId === input.clinicId &&
+            row.userId === input.userId &&
+            row.telegramUserId === input.telegramUserId &&
+            row.telegramChatId === input.telegramChatId &&
+            row.consumedAt === null &&
+            row.expiresAt.getTime() > now.getTime() &&
+            row.payload.clarification !== undefined,
+        )
+        .sort((a, b) => b.expiresAt.getTime() - a.expiresAt.getTime())[0] ?? null
+    );
   }
 
   async consume(clinicId: string, id: string, now = new Date()): Promise<DoctorPendingRecord | null> {
@@ -140,6 +172,45 @@ export class PrismaDoctorPendingStore implements DoctorPendingStore {
         expiresAt: row.expiresAt,
         consumedAt: row.consumedAt,
       };
+    });
+  }
+
+  async findLatestClarification(input: {
+    clinicId: string;
+    userId: string;
+    telegramUserId: number;
+    telegramChatId: string;
+    now?: Date;
+  }): Promise<DoctorPendingRecord | null> {
+    const now = input.now ?? new Date();
+    return withClinic(this.prisma, input.clinicId, async (tx) => {
+      const rows = await tx.doctorBotPendingAction.findMany({
+        where: {
+          clinicId: input.clinicId,
+          userId: input.userId,
+          telegramUserId: BigInt(input.telegramUserId),
+          telegramChatId: BigInt(input.telegramChatId),
+          consumedAt: null,
+          expiresAt: { gt: now },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      });
+      for (const row of rows) {
+        const payload = parsePayload(row.payload);
+        if (!payload?.clarification) continue;
+        return {
+          id: row.id,
+          clinicId: row.clinicId,
+          userId: row.userId,
+          telegramUserId: Number(row.telegramUserId),
+          telegramChatId: String(row.telegramChatId),
+          payload,
+          expiresAt: row.expiresAt,
+          consumedAt: row.consumedAt,
+        };
+      }
+      return null;
     });
   }
 

@@ -77,41 +77,58 @@ const optionalHm = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
   .optional();
 
+export const doctorCommandArgsSchema = z.object({
+  date: optionalYmd,
+  dateTo: optionalYmd,
+  time: optionalHm,
+  newDate: optionalYmd,
+  newTime: optionalHm,
+  patientName: optionalText,
+  phone: z.string().trim().min(1).max(32).optional(),
+  serviceName: optionalText,
+  durationMinutes: z.number().int().min(5).max(480).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  status: doctorAppointmentStatusSchema.optional(),
+  query: optionalText,
+  paidAmountUzs: z.number().int().min(0).max(1_000_000_000).optional(),
+  debtAmountUzs: z.number().int().min(0).max(1_000_000_000).optional(),
+  settleAmountUzs: z.number().int().min(0).max(1_000_000_000).optional(),
+  clinicalNote: z.string().trim().max(1000).optional(),
+  period: z.enum(["today", "week", "month"]).optional(),
+});
+export type DoctorCommandArgs = z.infer<typeof doctorCommandArgsSchema>;
+
 export const doctorCommandParseSchema = z.object({
   language: doctorCommandLanguageSchema.default("uz"),
   transcript: z.string().trim().max(2000).default(""),
   intent: doctorCommandIntentSchema,
+  continuesPrevious: z.boolean().optional(),
   missing: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
   reply: z.string().trim().max(500).optional(),
-  args: z
-    .object({
-      date: optionalYmd,
-      dateTo: optionalYmd,
-      time: optionalHm,
-      newDate: optionalYmd,
-      newTime: optionalHm,
-      patientName: optionalText,
-      phone: z.string().trim().min(1).max(32).optional(),
-      serviceName: optionalText,
-      durationMinutes: z.number().int().min(5).max(480).optional(),
-      notes: z.string().trim().max(1000).optional(),
-      status: doctorAppointmentStatusSchema.optional(),
-      query: optionalText,
-      paidAmountUzs: z.number().int().min(0).max(1_000_000_000).optional(),
-      debtAmountUzs: z.number().int().min(0).max(1_000_000_000).optional(),
-      settleAmountUzs: z.number().int().min(0).max(1_000_000_000).optional(),
-      clinicalNote: z.string().trim().max(1000).optional(),
-      period: z.enum(["today", "week", "month"]).optional(),
-    })
-    .default({}),
+  args: doctorCommandArgsSchema.default({}),
 });
 export type DoctorCommandParse = z.infer<typeof doctorCommandParseSchema>;
+
+export const doctorCommandClarificationSchema = z.object({
+  intent: doctorCommandIntentSchema,
+  language: doctorCommandLanguageSchema,
+  args: doctorCommandArgsSchema,
+  missing: z.array(z.string().trim().min(1).max(40)).max(8),
+  reason: z.enum([
+    "missing_fields",
+    "appointment_not_found",
+    "appointment_ambiguous",
+    "patient_ambiguous",
+  ]),
+});
+export type DoctorCommandClarification = z.infer<typeof doctorCommandClarificationSchema>;
 
 export const doctorPendingPayloadSchema = z.object({
   language: doctorCommandLanguageSchema,
   transcript: z.string().max(2000).optional(),
   intent: doctorCommandIntentSchema,
   summary: z.string().min(1).max(2000),
+  clarification: doctorCommandClarificationSchema.optional(),
   createAppointment: z
     .object({
       patientId: z.string().min(1).nullable(),

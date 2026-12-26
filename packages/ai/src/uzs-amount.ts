@@ -55,6 +55,17 @@ export interface MoneyMention {
   raw: string;
 }
 
+function findSignalIndices(text: string, pattern: RegExp): number[] {
+  const indices: number[] = [];
+  const matcher = new RegExp(pattern.source, pattern.flags);
+  let match: RegExpExecArray | null;
+  while ((match = matcher.exec(text))) {
+    indices.push(match.index);
+    if (!match[0]) matcher.lastIndex += 1;
+  }
+  return indices;
+}
+
 export function findMoneyMentions(text: string): MoneyMention[] {
   const source = normalizeAmountText(text);
   const mentions: MoneyMention[] = [];
@@ -81,8 +92,20 @@ export function findMoneyMentions(text: string): MoneyMention[] {
   return mentions.sort((a, b) => a.index - b.index);
 }
 
-function windowAround(text: string, index: number, radius = 28): string {
-  return text.slice(Math.max(0, index - radius), Math.min(text.length, index + radius));
+function nearestMentionIndex(signalIndex: number, mentions: MoneyMention[]): number | null {
+  let closest: number | null = null;
+  let closestDistance = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < mentions.length; index += 1) {
+    const mention = mentions[index];
+    if (!mention) continue;
+    const center = mention.index + mention.raw.length / 2;
+    const distance = Math.abs(center - signalIndex);
+    if (distance < closestDistance) {
+      closest = index;
+      closestDistance = distance;
+    }
+  }
+  return closest;
 }
 
 export function extractCheckoutAmounts(text: string): {
@@ -95,23 +118,33 @@ export function extractCheckoutAmounts(text: string): {
   let paidAmountUzs: number | null = null;
   let debtAmountUzs: number | null = null;
   let settleAmountUzs: number | null = null;
+  const debtMentions = findSignalIndices(source, /\b(?:qarz\w*|долг\w*)/g);
+  const paymentMentions = findSignalIndices(
+    source,
+    /\b(?:to['’`]?la(?:di|dim|dik|gan)|to['’`]?lov|berdi|berdim|oldi|oldim|naqd|оплат\w*|дал|дала)\b/g,
+  );
 
   const noDebt =
     /\bqarz\s+yo['’`]?q\b/.test(source) || /\bqarzsiz\b/.test(source) || /\bдолга нет\b/.test(source);
+  const noPayment =
+    /\b(?:pul\s+(?:olmad[iy]|bermad[iy])|to['’`]?lamad[iy]|не\s+платил[аи]?|оплаты\s+не\s+было)\b/.test(
+      source,
+    );
   if (noDebt) {
     debtAmountUzs = 0;
   }
+  if (noPayment) {
+    paidAmountUzs = 0;
+  }
 
   for (const mention of mentions) {
-    const around = windowAround(source, mention.index).replace(/\bqarz\s+yo['’`]?q\b/g, " ");
+    const mentionIndex = mentions.indexOf(mention);
     const isDebt =
-      !noDebt && (/\bqarz/.test(around) || /\bдолг/.test(around) || /\bqarzi/.test(around));
-    const isPay =
-      /\bto['’`]?la/.test(around) ||
-      /\bberdi\b/.test(around) ||
-      /\btoledi\b/.test(around) ||
-      /\bоплат/.test(around) ||
-      /\bдал\b/.test(around);
+      !noDebt &&
+      debtMentions.some((index) => nearestMentionIndex(index, mentions) === mentionIndex);
+    const isPay = paymentMentions.some(
+      (index) => nearestMentionIndex(index, mentions) === mentionIndex,
+    );
     if (isDebt && isPay) {
       settleAmountUzs = mention.amountUzs;
       continue;
@@ -123,14 +156,6 @@ export function extractCheckoutAmounts(text: string): {
     if (isPay && paidAmountUzs == null) {
       paidAmountUzs = mention.amountUzs;
     }
-  }
-
-  if (paidAmountUzs == null && mentions[0] && debtAmountUzs == null && settleAmountUzs == null) {
-    paidAmountUzs = mentions[0].amountUzs;
-  }
-  if (paidAmountUzs != null && debtAmountUzs == null && mentions.length >= 2) {
-    const second = mentions.find((item) => item.amountUzs !== paidAmountUzs);
-    if (second) debtAmountUzs = second.amountUzs;
   }
 
   return { paidAmountUzs, debtAmountUzs, settleAmountUzs };
