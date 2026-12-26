@@ -17,22 +17,6 @@ describe("doctor bot command schemas", () => {
     expect(parsed.args.time).toBe("10:00");
   });
 
-  it("accepts new read and payment intent names", () => {
-    for (const intent of [
-      "get_schedule",
-      "get_free_slots",
-      "find_patient",
-      "get_patient_summary",
-      "get_revenue",
-      "get_debts",
-      "create_patient",
-      "update_patient",
-      "add_payment",
-    ] as const) {
-      expect(doctorCommandParseSchema.parse({ intent }).intent).toBe(intent);
-    }
-  });
-
   it("rejects an unknown mutating status", () => {
     expect(() =>
       doctorCommandParseSchema.parse({

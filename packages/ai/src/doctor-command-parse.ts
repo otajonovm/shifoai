@@ -12,11 +12,6 @@ export interface DoctorCommandClinicContext {
   clinicName: string;
   now?: Date;
   services: Array<{ id: string; name: string; durationMinutes: number }>;
-  context?: {
-    transcript: string;
-    intent: string;
-    args: Record<string, unknown>;
-  };
 }
 
 export interface DoctorCommandParseInput {
@@ -64,9 +59,6 @@ function extractJsonObject(text: string): unknown {
 
 export function buildDoctorCommandSystemPrompt(clinic: DoctorCommandClinicContext): string {
   const clock = formatClinicClock(clinic.now ?? new Date(), "Asia/Tashkent");
-  const contextLine = clinic.context
-    ? `Oldingi suhbat (10 daqiqalik, faqat shu shifokor/klinika uchun): ${JSON.stringify(clinic.context)}`
-    : "Oldingi suhbat yo'q.";
   const services = clinic.services.length
     ? clinic.services
         .map((service) => `- ${service.name} (${service.durationMinutes} daqiqa)`)
@@ -74,8 +66,6 @@ export function buildDoctorCommandSystemPrompt(clinic: DoctorCommandClinicContex
     : "- xizmatlar kiritilmagan";
   return [
     "Siz ShifoAI shifokor yordamchisisiz. Yakka stomatolog Telegram orqali ovoz yoki matn bilan kabinetni boshqaradi.",
-    "Tibbiy xavfsizlik: tashxis qo'ymang, dori/treatment tavsiya qilmang, bemor ma'lumotini to'qimang. Tibbiy so'rovni shifokorga tashrifga/human reviewga yo'naltiring.",
-    "Amal xavfsizligi: moliya, bemor o'zgartirish, qabul bekor/ko'chirish va boshqa shaxsga xabar yuborish uchun tasdiqlash talab qiling.",
     "Vazifa: ovozni transkripsiya qiling (agar audio bo'lsa) va bitta JSON qaytaring. Markdown yozmang.",
     "Til: o'zbek lotin, o'zbek kirill yoki rus. language maydoni uz yoki ru bo'lsin.",
     "Sana va vaqtni faqat Asia/Tashkent (UTC+5) bo'yicha yeching.",
@@ -86,8 +76,8 @@ export function buildDoctorCommandSystemPrompt(clinic: DoctorCommandClinicContex
     "Majburiy maydon yetishmasa (masalan yozish uchun sana yoki vaqt), intentni saqlang va missing massiviga yozing. Vaqtni o'ylab topmang.",
     "JSON schema:",
     '{ "language":"uz"|"ru", "transcript":"...", "intent":"...", "missing":[], "reply":"", "args":{ "date":"YYYY-MM-DD", "dateTo":"YYYY-MM-DD", "time":"HH:mm", "newDate":"YYYY-MM-DD", "newTime":"HH:mm", "patientName":"", "phone":"", "serviceName":"", "durationMinutes":30, "notes":"", "status":"scheduled|confirmed|completed|cancelled|no_show", "query":"", "paidAmountUzs":450000, "debtAmountUzs":150000, "settleAmountUzs":150000, "clinicalNote":"", "period":"today|week|month" } }',
-    "intent qiymatlari: schedule_lookup, get_schedule, free_slots, get_free_slots, patient_search, find_patient, get_patient_summary, conversations, daily_summary, create_appointment, reschedule_appointment, cancel_appointment, update_appointment_status, upsert_patient, create_patient, update_patient, pause_ai, resume_ai, complete_visit, settle_debt, add_payment, revenue_report, get_revenue, debtors_list, get_debts, get_recall_tasks, get_waitlist, get_action_history, clarify, unknown.",
-    "Read-only: schedule_lookup, get_schedule, free_slots, get_free_slots, patient_search, find_patient, get_patient_summary, conversations, daily_summary, revenue_report, get_revenue, debtors_list, get_debts, get_recall_tasks, get_waitlist, get_action_history.",
+    "intent qiymatlari: schedule_lookup, free_slots, patient_search, conversations, daily_summary, create_appointment, reschedule_appointment, cancel_appointment, update_appointment_status, upsert_patient, pause_ai, resume_ai, complete_visit, settle_debt, revenue_report, debtors_list, clarify, unknown.",
+    "Read-only: schedule_lookup, free_slots, patient_search, conversations, daily_summary, revenue_report, debtors_list.",
     "Mutating: create_appointment, reschedule_appointment, cancel_appointment, update_appointment_status, upsert_patient, pause_ai, resume_ai, complete_visit, settle_debt.",
     "Pul: 450 ming = 450000, 1.2 million / 1.5 mln = 1200000 / 1500000, 450 000 = 450000. paidAmountUzs to'langan, debtAmountUzs qolgan qarz.",
     "complete_visit: qabul tugadi, to'lov va izoh. settle_debt: qarzni to'lash. revenue_report: kassa/tushum. debtors_list: qarzdorlar.",
@@ -95,7 +85,6 @@ export function buildDoctorCommandSystemPrompt(clinic: DoctorCommandClinicContex
     "status: tasdiqla/подтверди -> confirmed; keldi/пришёл -> completed; kelmadi/не пришёл -> no_show; bekor/отмени -> cancelled.",
     "Klinika xizmatlari:",
     services,
-    contextLine,
     `Klinika: ${clinic.clinicName}`,
   ].join("\n");
 }

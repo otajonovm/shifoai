@@ -334,23 +334,6 @@ export class AppointmentsService {
           entityId: id,
         },
       });
-      if (input.startAt && existing.startsAt.getTime() !== startsAt.getTime()) {
-        await tx.outboxEvent.create({
-          data: {
-            clinicId,
-            type: "slot.available",
-            payload: {
-              appointmentId: existing.id,
-              patientId: existing.patientId,
-              slotStart: existing.startsAt.toISOString(),
-              slotEnd: (existing.endsAt ?? existing.startsAt).toISOString(),
-              serviceId: existing.serviceId,
-              reason: "appointment.rescheduled",
-              newSlotStart: startsAt.toISOString(),
-            },
-          },
-        });
-      }
       return mapAppointment(row as AppointmentRow);
     });
   }
@@ -390,22 +373,6 @@ export class AppointmentsService {
           metadata: { status: dbStatus },
         },
       });
-      if (dbStatus === "cancelled") {
-        await tx.outboxEvent.create({
-          data: {
-            clinicId,
-            type: "slot.available",
-            payload: {
-              appointmentId: existing.id,
-              patientId: existing.patientId,
-              slotStart: existing.startsAt.toISOString(),
-              slotEnd: (existing.endsAt ?? existing.startsAt).toISOString(),
-              serviceId: existing.serviceId,
-              reason: "appointment.cancelled",
-            },
-          },
-        });
-      }
       return mapAppointment(row as AppointmentRow);
     });
   }
