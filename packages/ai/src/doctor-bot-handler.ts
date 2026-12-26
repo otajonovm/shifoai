@@ -245,6 +245,7 @@ export async function handleDoctorBotUpdate(params: {
       clinicId: doctor.clinic_id,
       parsed,
       voice: Boolean(voice),
+      now: params.now,
     });
 
     if (result.kind === "confirm" && result.payload) {

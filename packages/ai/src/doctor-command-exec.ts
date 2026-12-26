@@ -269,6 +269,7 @@ export async function executeDoctorCommand(params: {
   clinicId: string;
   parsed: DoctorCommandParse;
   voice: boolean;
+  now?: Date;
 }): Promise<DoctorCommandExecResult> {
   const language = params.parsed.language;
   const copy = doctorCopy(language);
@@ -287,7 +288,7 @@ export async function executeDoctorCommand(params: {
       return { kind: "reply", text: prefix + copy.parseFailed };
     }
     const args = params.parsed.args;
-    const today = tashkentYmd();
+    const today = tashkentYmd(params.now);
 
     if (params.parsed.intent === "schedule_lookup") {
       const fromYmd = args.date ?? today;
@@ -748,7 +749,7 @@ export async function executeDoctorCommand(params: {
 
     if (params.parsed.intent === "revenue_report") {
       const period = args.period ?? (args.dateTo ? undefined : "today");
-      const boundsYmd = periodBounds(period, args.date);
+      const boundsYmd = periodBounds(period, args.date ?? tashkentYmd(params.now));
       const from = tashkentDayBounds(boundsYmd.from).from;
       const to = tashkentDayBounds(args.dateTo ?? boundsYmd.to).to;
       const rows = await tx.appointment.findMany({
