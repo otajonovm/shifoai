@@ -34,4 +34,4 @@ USER shifo
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:4000/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["pnpm", "--filter", "@shifoai/api", "start"]
+CMD ["sh", "-c", "pnpm --filter @shifoai/db migrate:deploy && pnpm --filter @shifoai/api start"]

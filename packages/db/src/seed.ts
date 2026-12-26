@@ -1,6 +1,10 @@
 import { hash } from "@node-rs/argon2";
+import { config } from "dotenv";
+import { resolve } from "node:path";
 import { createPrismaClient } from "./client.js";
 import { withClinic } from "./tenant.js";
+
+config({ path: resolve(process.cwd(), "../../.env") });
 
 const DEMO_EMAIL = "doctor@shifoai.uz";
 const DEMO_PASSWORD = "Demo1234!";

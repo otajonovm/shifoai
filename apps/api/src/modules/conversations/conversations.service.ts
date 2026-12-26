@@ -833,6 +833,46 @@ export class ConversationsService {
       skipAutomation,
     });
 
+    await withClinic(this.prisma, clinicId, async (tx) => {
+      const identity = await tx.channelIdentity?.findFirst({
+        where: { clinicId, externalUserId: inbound.externalUserId },
+        select: { patientId: true },
+        orderBy: { updatedAt: "desc" },
+      });
+      if (!identity?.patientId) return;
+      const task = await tx.recallTask?.findFirst({
+        where: {
+          clinicId,
+          patientId: identity.patientId,
+          status: { in: ["sent", "responded"] },
+        },
+        orderBy: { lastContactedAt: "desc" },
+      });
+      if (!task) return;
+      const normalized = (inbound.text ?? "").toLowerCase();
+      const response =
+        /\b(ha|haqa|tasdiq|yozil|band|kelaman|roziman)\b|бозил|да\b|подтверд/.test(normalized)
+          ? "positive"
+          : /\b(yoq|yo'q|rad|kerak emas|xohlamayman)\b|нет\b|отказ/.test(normalized)
+            ? "negative"
+            : "unclear";
+      await tx.recallTask?.update({
+        where: { id: task.id },
+        data: { status: "responded", response },
+      });
+      await tx.recallLog?.create({
+        data: {
+          clinicId,
+          taskId: task.id,
+          patientId: identity.patientId,
+          eventType: "recall.patient.responded",
+          channel: "telegram",
+          status: response,
+          details: {},
+        },
+      });
+    });
+
     return { accepted: true };
   }
 

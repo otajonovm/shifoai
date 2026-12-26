@@ -150,7 +150,7 @@ export class TelegramBusinessAdapter implements ChannelAdapter {
     businessConnectionId?: string | null;
   }): Promise<SendResult> {
     if (!this.botToken) {
-      return { externalMessageId: `local_${Date.now()}` };
+      throw new Error("Telegram bot token is not configured");
     }
     const url = `https://api.telegram.org/bot${this.botToken}/sendMessage`;
     const body: Record<string, unknown> = {

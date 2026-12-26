@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@shifoai/db";
 import { handleDoctorBotUpdate } from "./doctor-bot-handler.js";
 import { hashTelegramLinkToken } from "./doctor-bot.js";
+import { buildDoctorCommandSystemPrompt } from "./doctor-command-parse.js";
 
 const RAW_TOKEN = "link_abcdefghijklmnopqrstuvwxyz123456";
 const BOT_TOKEN = "doctor-bot-token-secret";
@@ -20,6 +21,19 @@ function sentTexts(fetchFn: ReturnType<typeof telegramFetch>): string[] {
       return body.text ?? "";
     });
 }
+
+describe("doctor command medical safety prompt", () => {
+  it("includes diagnosis, medication and confirmation guardrails", () => {
+    const prompt = buildDoctorCommandSystemPrompt({
+      clinicName: "Test Clinic",
+      now: new Date("2026-12-27T05:00:00.000Z"),
+      services: [],
+    });
+    expect(prompt).toContain("tashxis qo'ymang");
+    expect(prompt).toContain("dori/treatment tavsiya qilmang");
+    expect(prompt).toContain("tasdiqlash talab qiling");
+  });
+});
 
 function linkUpdate() {
   return {
