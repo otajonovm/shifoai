@@ -16,7 +16,7 @@
     "validate": "prisma validate",
     "push": "prisma db push",
     "migrate:deploy": "prisma migrate deploy",
-    "seed": "tsx --env-file=../../.env src/seed.ts",
+    "seed": "prisma generate && tsx --env-file-if-exists=../../.env src/seed.ts",
     "admin": "tsx --env-file=../../.env src/admin/cli.ts",
     "build": "prisma generate && prisma validate && tsc -p tsconfig.build.json",
     "typecheck": "prisma generate && tsc --noEmit",
