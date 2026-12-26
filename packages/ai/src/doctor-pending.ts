@@ -16,9 +16,6 @@ export interface DoctorPendingRecord {
   payload: DoctorPendingPayload;
   expiresAt: Date;
   consumedAt: Date | null;
-  state?: "pending" | "executing" | "succeeded" | "failed" | "expired" | "cancelled";
-  errorMessage?: string;
-  executedAt?: Date;
 }
 
 export interface DoctorPendingStore {
@@ -32,12 +29,6 @@ export interface DoctorPendingStore {
   }): Promise<DoctorPendingRecord>;
   get(clinicId: string, id: string): Promise<DoctorPendingRecord | null>;
   consume(clinicId: string, id: string, now?: Date): Promise<DoctorPendingRecord | null>;
-  complete(
-    clinicId: string,
-    id: string,
-    state: "succeeded" | "failed",
-    errorMessage?: string,
-  ): Promise<void>;
 }
 
 function newPendingId(): string {
@@ -70,7 +61,6 @@ export class MemoryDoctorPendingStore implements DoctorPendingStore {
       payload: input.payload,
       expiresAt: new Date(now.getTime() + DOCTOR_PENDING_TTL_MS),
       consumedAt: null,
-      state: "pending",
     };
     this.rows.set(record.id, record);
     return record;
@@ -86,25 +76,9 @@ export class MemoryDoctorPendingStore implements DoctorPendingStore {
     const row = this.rows.get(id);
     if (!row || row.clinicId !== clinicId) return null;
     if (row.consumedAt || row.expiresAt.getTime() <= now.getTime()) return null;
-    const consumed = { ...row, consumedAt: now, state: "executing" as const };
+    const consumed = { ...row, consumedAt: now };
     this.rows.set(id, consumed);
     return consumed;
-  }
-
-  async complete(
-    clinicId: string,
-    id: string,
-    state: "succeeded" | "failed",
-    errorMessage?: string,
-  ): Promise<void> {
-    const row = this.rows.get(id);
-    if (!row || row.clinicId !== clinicId) return;
-    this.rows.set(id, {
-      ...row,
-      state,
-      errorMessage,
-      executedAt: new Date(),
-    });
   }
 }
 
@@ -144,7 +118,6 @@ export class PrismaDoctorPendingStore implements DoctorPendingStore {
         payload: input.payload,
         expiresAt: row.expiresAt,
         consumedAt: row.consumedAt,
-        state: row.state as DoctorPendingRecord["state"],
       };
     });
   }
@@ -179,7 +152,7 @@ export class PrismaDoctorPendingStore implements DoctorPendingStore {
           consumedAt: null,
           expiresAt: { gt: now },
         },
-        data: { consumedAt: now, state: "executing", executedAt: now },
+        data: { consumedAt: now },
       });
       if (updated.count !== 1) return null;
       const row = await tx.doctorBotPendingAction.findFirst({ where: { id, clinicId } });
@@ -195,26 +168,7 @@ export class PrismaDoctorPendingStore implements DoctorPendingStore {
         payload,
         expiresAt: row.expiresAt,
         consumedAt: row.consumedAt,
-        state: row.state as DoctorPendingRecord["state"],
       };
-    });
-  }
-
-  async complete(
-    clinicId: string,
-    id: string,
-    state: "succeeded" | "failed",
-    errorMessage?: string,
-  ): Promise<void> {
-    await withClinic(this.prisma, clinicId, async (tx) => {
-      await tx.doctorBotPendingAction.updateMany({
-        where: { id, clinicId },
-        data: {
-          state,
-          errorMessage: errorMessage ?? null,
-          executedAt: new Date(),
-        },
-      });
     });
   }
 }

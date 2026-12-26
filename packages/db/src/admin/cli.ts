@@ -1,5 +1,3 @@
-import { config } from "dotenv";
-import { resolve } from "node:path";
 import {
   optionalString,
   parseArgs,
@@ -16,8 +14,6 @@ import {
   toggleAi,
   unlockUser,
 } from "./commands.js";
-
-config({ path: resolve(process.cwd(), "../../.env") });
 
 const USAGE = `ShifoAI admin CLI (pilot ops)
 

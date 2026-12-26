@@ -152,8 +152,6 @@ export const healthReadyResponseSchema = z.strictObject({
   checks: z.strictObject({
     database: z.boolean(),
     redis: z.boolean(),
-    telegramConfigured: z.boolean().optional(),
-    geminiConfigured: z.boolean().optional(),
   }),
 });
 export type HealthReadyResponse = z.infer<typeof healthReadyResponseSchema>;

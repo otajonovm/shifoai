@@ -9,7 +9,6 @@ import {
   Home,
   MessageCircle,
   MoreHorizontal,
-  Repeat2,
   Settings,
   ChartColumn,
   Users,
@@ -30,7 +29,6 @@ const SIDEBAR_NAV: NavEntry[] = [
   { href: "/patients", label: "Bemorlar", icon: Users },
   { href: "/chats", label: "Chatlar", icon: MessageCircle },
   { href: "/reports", label: "Hisobotlar", icon: ChartColumn },
-  { href: "/recall", label: "Recall", icon: Repeat2 },
   { href: "/settings", label: "Sozlamalar", icon: Settings },
 ];
 
