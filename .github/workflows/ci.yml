@@ -57,8 +57,8 @@ jobs:
           PGPASSWORD=shifo psql -h localhost -U shifo -d postgres -c "ALTER ROLE shifo BYPASSRLS;"
       - name: Migrate + seed
         run: |
-          pnpm db:migrate
-          pnpm db:seed
+          pnpm --filter @shifoai/db migrate:deploy
+          pnpm --filter @shifoai/db seed
       - name: Build
         run: pnpm build
       - name: Typecheck
