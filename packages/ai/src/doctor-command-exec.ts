@@ -42,10 +42,21 @@ function formatWhen(date: Date): string {
   return `${tashkentYmd(date)} ${tashkentHm(date)}`;
 }
 
+function normalizeIntent(intent: DoctorCommandParse["intent"]): DoctorCommandParse["intent"] {
+  if (intent === "get_schedule") return "schedule_lookup";
+  if (intent === "get_free_slots") return "free_slots";
+  if (intent === "find_patient") return "patient_search";
+  if (intent === "get_revenue") return "revenue_report";
+  if (intent === "get_debts") return "debtors_list";
+  if (intent === "create_patient" || intent === "update_patient") return "upsert_patient";
+  return intent;
+}
+
 function requiredMissing(parsed: DoctorCommandParse): string[] {
   const missing = new Set(parsed.missing);
   const args = parsed.args;
-  if (parsed.intent === "create_appointment") {
+  const intent = normalizeIntent(parsed.intent);
+  if (intent === "create_appointment") {
     if (!args.patientName) missing.add("patientName");
     if (!args.date) missing.add("date");
     if (!args.time) missing.add("time");
@@ -67,11 +78,15 @@ function requiredMissing(parsed: DoctorCommandParse): string[] {
   if (parsed.intent === "complete_visit" || parsed.intent === "settle_debt") {
     if (!args.patientName && !args.query && !args.phone) missing.add("patientName");
   }
-  if (parsed.intent === "upsert_patient" && !args.patientName) missing.add("patientName");
-  if (parsed.intent === "patient_search" && !args.patientName && !args.phone && !args.query) {
+  if (intent === "upsert_patient" && !args.patientName) missing.add("patientName");
+  if (intent === "patient_search" && !args.patientName && !args.phone && !args.query) {
     missing.add("query");
   }
-  if (parsed.intent === "free_slots" && !args.date) missing.add("date");
+  if (intent === "free_slots" && !args.date) missing.add("date");
+  if (intent === "add_payment") {
+    if (!args.patientName && !args.query && !args.phone) missing.add("patientName");
+    if (!args.paidAmountUzs) missing.add("paidAmountUzs");
+  }
   return [...missing];
 }
 
@@ -138,13 +153,15 @@ async function findPatients(
 async function findAppointments(
   tx: ClinicTransaction,
   clinicId: string,
-  query: { name?: string; date?: string; time?: string },
+  query: { name?: string; phone?: string; date?: string; time?: string },
 ) {
   const bounds = query.date ? tashkentDayBounds(query.date) : null;
+  const phone = query.phone ? normalizeAiBookingPhone(query.phone) : null;
   const rows = await tx.appointment.findMany({
     where: {
       clinicId,
       status: { not: "cancelled" },
+      patient: { mergedIntoId: null },
       ...(bounds ? { startsAt: { gte: bounds.from, lte: bounds.to } } : {}),
     },
     include: {
@@ -156,6 +173,8 @@ async function findAppointments(
   });
   return rows.filter((row) => {
     if (query.name && !namesMatch(row.patient.fullName, query.name)) return false;
+    if (phone?.ok && row.patient.phoneE164 !== phone.phone) return false;
+    if (!phone?.ok && query.phone && !row.patient.phoneE164?.includes(query.phone.replace(/\D/g, ""))) return false;
     if (query.time && tashkentHm(row.startsAt) !== query.time) return false;
     return true;
   });
@@ -179,17 +198,33 @@ async function hasConflict(
     },
     select: { startsAt: true, endsAt: true, bufferMinutes: true },
   });
-  return existing.some((row) =>
+  if (
+    existing.some((row) =>
+      intervalsOverlap(
+        startsAt.getTime(),
+        blockEnd,
+        row.startsAt.getTime(),
+        appointmentBlockEndMs({
+          startsAt: row.startsAt,
+          endsAt: row.endsAt,
+          bufferMinutes: row.bufferMinutes,
+          fallbackDurationMinutes: durationMinutes,
+        }),
+      ),
+    )
+  ) {
+    return true;
+  }
+  const holds = await tx.appointmentHold.findMany({
+    where: { clinicId, status: "active", expiresAt: { gt: new Date() } },
+    select: { slotStart: true, slotEnd: true },
+  });
+  return holds.some((hold) =>
     intervalsOverlap(
       startsAt.getTime(),
       blockEnd,
-      row.startsAt.getTime(),
-      appointmentBlockEndMs({
-        startsAt: row.startsAt,
-        endsAt: row.endsAt,
-        bufferMinutes: row.bufferMinutes,
-        fallbackDurationMinutes: durationMinutes,
-      }),
+      hold.slotStart.getTime(),
+      hold.slotEnd.getTime() + bufferMinutes * 60_000,
     ),
   );
 }
@@ -205,14 +240,14 @@ function resolveAmount(
 async function findVisitAppointment(
   tx: ClinicTransaction,
   clinicId: string,
-  query: { name?: string; date?: string; time?: string },
+  query: { name?: string; phone?: string; date?: string; time?: string },
   preferDebt = false,
 ) {
   const named = await findAppointments(tx, clinicId, query);
   const pool = named.length
     ? named
-    : query.name
-      ? await findAppointments(tx, clinicId, { name: query.name })
+    : query.name || query.phone
+      ? await findAppointments(tx, clinicId, { name: query.name, phone: query.phone })
       : [];
   const usable = pool.filter((row) => row.status !== "cancelled");
   if (!usable.length) return { matches: [] as typeof usable, appointment: null };
@@ -272,6 +307,7 @@ export async function executeDoctorCommand(params: {
   now?: Date;
 }): Promise<DoctorCommandExecResult> {
   const language = params.parsed.language;
+  const intent = normalizeIntent(params.parsed.intent);
   const copy = doctorCopy(language);
   const prefix = heardPrefix(language, params.parsed.transcript, params.voice);
   const missing = requiredMissing(params.parsed);
@@ -290,7 +326,7 @@ export async function executeDoctorCommand(params: {
     const args = params.parsed.args;
     const today = tashkentYmd(params.now);
 
-    if (params.parsed.intent === "schedule_lookup") {
+    if (intent === "schedule_lookup") {
       const fromYmd = args.date ?? today;
       const toYmd = args.dateTo ?? fromYmd;
       const from = tashkentDayBounds(fromYmd).from;
@@ -316,7 +352,7 @@ export async function executeDoctorCommand(params: {
       return { kind: "reply", text: prefix + [header, ...lines].join("\n") };
     }
 
-    if (params.parsed.intent === "free_slots") {
+    if (intent === "free_slots") {
       const date = args.date ?? today;
       const service = matchService(services, args.serviceName, args.durationMinutes);
       const duration = args.durationMinutes ?? service?.durationMinutes ?? 30;
@@ -353,7 +389,7 @@ export async function executeDoctorCommand(params: {
       return { kind: "reply", text: prefix + `${header}\n${labels.join(", ")}` };
     }
 
-    if (params.parsed.intent === "patient_search") {
+    if (intent === "patient_search") {
       const matches = await findPatients(tx, params.clinicId, {
         name: args.patientName ?? args.query,
         phone: args.phone ?? args.query,
@@ -640,7 +676,7 @@ export async function executeDoctorCommand(params: {
       };
     }
 
-    if (params.parsed.intent === "upsert_patient") {
+    if (intent === "upsert_patient") {
       const phoneResult = args.phone ? normalizeAiBookingPhone(args.phone) : null;
       if (args.phone && phoneResult && !phoneResult.ok) {
         return {
@@ -747,7 +783,7 @@ export async function executeDoctorCommand(params: {
       };
     }
 
-    if (params.parsed.intent === "revenue_report") {
+    if (intent === "revenue_report") {
       const period = args.period ?? (args.dateTo ? undefined : "today");
       const boundsYmd = periodBounds(period, args.date ?? tashkentYmd(params.now));
       const from = tashkentDayBounds(boundsYmd.from).from;
@@ -765,7 +801,7 @@ export async function executeDoctorCommand(params: {
       return { kind: "reply", text: prefix + text };
     }
 
-    if (params.parsed.intent === "debtors_list") {
+    if (intent === "debtors_list") {
       const rows = await tx.appointment.findMany({
         where: {
           clinicId: params.clinicId,
@@ -910,6 +946,110 @@ export async function executeDoctorCommand(params: {
       };
     }
 
+    if (intent === "get_patient_summary") {
+      const matches = await findPatients(tx, params.clinicId, {
+        name: args.patientName ?? args.query,
+        phone: args.phone ?? args.query,
+      });
+      if (!matches.length) return { kind: "reply", text: prefix + copy.noPatients };
+      if (matches.length > 1) {
+        return {
+          kind: "reply",
+          text: prefix + (language === "ru"
+            ? "Несколько пациентов найдены. Уточните фамилию или последние цифры телефона."
+            : "Bir nechta bemor topildi. Familiya yoki telefonning oxirgi raqamlarini ayting."),
+        };
+      }
+      const patient = matches[0];
+      const [appointments, debts] = await Promise.all([
+        tx.appointment.findMany({
+          where: { clinicId: params.clinicId, patientId: patient.id },
+          orderBy: { startsAt: "desc" },
+          take: 5,
+        }),
+        tx.appointment.aggregate({
+          where: { clinicId: params.clinicId, patientId: patient.id, debtAmountUzs: { gt: 0 } },
+          _sum: { debtAmountUzs: true },
+        }),
+      ]);
+      const lines = [
+        `${patient.fullName}`,
+        `${language === "ru" ? "Долг" : "Qarz"}: ${formatUzsAmount(debts._sum.debtAmountUzs ?? 0)}`,
+        ...appointments.map((row) => `${formatWhen(row.startsAt)} — ${statusLabel(language, row.status)}`),
+      ];
+      return { kind: "reply", text: prefix + lines.join("\n") };
+    }
+
+    if (intent === "add_payment") {
+      const amount = resolveAmount(args.paidAmountUzs, extractCheckoutAmounts(params.parsed.transcript || "").paidAmountUzs);
+      if (!amount || amount <= 0) {
+        return { kind: "reply", text: prefix + (language === "ru" ? "Укажите сумму платежа." : "To'lov summasini ko'rsating.") };
+      }
+      const picked = await findVisitAppointment(tx, params.clinicId, {
+        name: args.patientName,
+        phone: args.phone ?? (args.patientName ? undefined : args.query),
+        date: args.date,
+        time: args.time,
+      });
+      if (!picked.appointment && picked.matches.length > 1) {
+        return { kind: "reply", text: prefix + (language === "ru" ? "Несколько записей. Уточните дату или время." : "Bir nechta qabul topildi. Sana yoki vaqtni aniqlashtiring.") };
+      }
+      if (!picked.appointment) {
+        return { kind: "reply", text: prefix + (language === "ru" ? "Запись не найдена." : "Qabul topilmadi.") };
+      }
+      const summary = [
+        language === "ru" ? "Добавление оплаты:" : "To'lov qo'shish:",
+        `${picked.appointment.patient.fullName} — ${formatWhen(picked.appointment.startsAt)}`,
+        `${language === "ru" ? "Сумма" : "Summa"}: ${formatUzsAmount(amount)}`,
+      ].join("\n");
+      return {
+        kind: "confirm",
+        text: prefix + summary,
+        payload: {
+          language,
+          transcript: params.parsed.transcript,
+          intent: "add_payment",
+          summary,
+          addPayment: { appointmentId: picked.appointment.id, amountUzs: amount },
+        },
+      };
+    }
+
+    if (params.parsed.intent === "get_recall_tasks") {
+      const rows = await tx.recallTask.findMany({
+        where: { clinicId: params.clinicId, status: { in: ["pending", "awaiting_approval", "approved", "sent", "responded"] } },
+        include: { patient: { select: { fullName: true } } },
+        orderBy: { scheduledAt: "asc" },
+        take: 20,
+      });
+      if (!rows.length) return { kind: "reply", text: prefix + (language === "ru" ? "Активных Recall-задач нет." : "Faol Recall vazifalari yo'q.") };
+      const lines = rows.map((row) => `${row.patient.fullName} — ${row.reason} — ${row.status}`);
+      return { kind: "reply", text: prefix + (language === "ru" ? "Recall-задачи:\n" : "Recall vazifalari:\n") + lines.join("\n") };
+    }
+
+    if (params.parsed.intent === "get_waitlist") {
+      const rows = await tx.waitlistEntry.findMany({
+        where: { clinicId: params.clinicId, status: { in: ["waiting", "eligible", "offered"] } },
+        include: { patient: { select: { fullName: true } } },
+        orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
+        take: 20,
+      });
+      if (!rows.length) return { kind: "reply", text: prefix + (language === "ru" ? "Клиентов в очереди нет." : "Kutish ro'yxatida bemor yo'q.") };
+      const lines = rows.map((row) => `${row.patient.fullName} — ${row.durationMinutes} daq — ${row.status}`);
+      return { kind: "reply", text: prefix + (language === "ru" ? "Очередь:\n" : "Kutish ro'yxati:\n") + lines.join("\n") };
+    }
+
+    if (params.parsed.intent === "get_action_history") {
+      const rows = await tx.voiceActionHistory.findMany({
+        where: { clinicId: params.clinicId },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      });
+      if (!rows.length) return { kind: "reply", text: prefix + (language === "ru" ? "История действий пуста." : "Amal tarixi bo'sh.") };
+      const lines = rows.map((row) => `${row.intent} — ${row.executionStatus}`);
+      return { kind: "reply", text: prefix + (language === "ru" ? "Последние действия:\n" : "Oxirgi amallar:\n") + lines.join("\n") };
+    }
+
     return { kind: "reply", text: prefix + copy.unknown };
   });
 }
@@ -919,9 +1059,9 @@ export async function applyDoctorPendingPayload(params: {
   clinicId: string;
   userId: string;
   payload: DoctorPendingPayload;
-}): Promise<string> {
+}): Promise<{ ok: boolean; text: string }> {
   const language = params.payload.language;
-  return withClinic(params.prisma, params.clinicId, async (tx) => {
+  const text = await withClinic(params.prisma, params.clinicId, async (tx) => {
     if (params.payload.createAppointment) {
       const item = params.payload.createAppointment;
       const [service, clinic] = await Promise.all([
@@ -931,6 +1071,7 @@ export async function applyDoctorPendingPayload(params: {
       if (!service || !clinic) {
         return language === "ru" ? "Услуга не найдена." : "Xizmat topilmadi.";
       }
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${params.clinicId}))`;
       const startsAt = new Date(item.startsAt);
       const conflict = await hasConflict(
         tx,
@@ -1002,6 +1143,7 @@ export async function applyDoctorPendingPayload(params: {
       if (!existing || !clinic) {
         return language === "ru" ? "Запись не найдена." : "Qabul topilmadi.";
       }
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${params.clinicId}))`;
       const startsAt = new Date(item.startsAt);
       const duration =
         existing.service?.durationMinutes ??
@@ -1029,6 +1171,21 @@ export async function applyDoctorPendingPayload(params: {
           startsAt,
           endsAt: new Date(startsAt.getTime() + duration * 60_000),
           bufferMinutes: clinic.slotBufferMinutes,
+        },
+      });
+      await tx.outboxEvent.create({
+        data: {
+          clinicId: params.clinicId,
+          type: "slot.available",
+          payload: {
+            appointmentId: existing.id,
+            patientId: existing.patientId,
+            slotStart: existing.startsAt.toISOString(),
+            slotEnd: (existing.endsAt ?? existing.startsAt).toISOString(),
+            serviceId: existing.serviceId,
+            reason: "appointment.rescheduled",
+            newSlotStart: startsAt.toISOString(),
+          },
         },
       });
       await tx.auditLog.create({
@@ -1062,6 +1219,20 @@ export async function applyDoctorPendingPayload(params: {
           entityType: "appointment",
           entityId: existing.id,
           metadata: { status: "cancelled" },
+        },
+      });
+      await tx.outboxEvent.create({
+        data: {
+          clinicId: params.clinicId,
+          type: "slot.available",
+          payload: {
+            appointmentId: existing.id,
+            patientId: existing.patientId,
+            slotStart: existing.startsAt.toISOString(),
+            slotEnd: (existing.endsAt ?? existing.startsAt).toISOString(),
+            serviceId: existing.serviceId,
+            reason: "appointment.cancelled",
+          },
         },
       });
       return language === "ru" ? "Запись отменена." : "Qabul bekor qilindi.";
@@ -1205,6 +1376,34 @@ export async function applyDoctorPendingPayload(params: {
       return language === "ru" ? "Приём закрыт." : "Qabul yakunlandi.";
     }
 
+    if (params.payload.addPayment) {
+      const item = params.payload.addPayment;
+      const existing = await tx.appointment.findFirst({
+        where: { id: item.appointmentId, clinicId: params.clinicId },
+      });
+      if (!existing) return language === "ru" ? "Запись не найдена." : "Qabul topilmadi.";
+      const paymentAmount = Math.max(1, item.amountUzs);
+      await tx.$executeRaw`
+        UPDATE appointments
+        SET paid_amount_uzs = paid_amount_uzs + ${paymentAmount},
+            debt_amount_uzs = GREATEST(0, debt_amount_uzs - ${paymentAmount}),
+            updated_at = NOW()
+        WHERE id = ${existing.id} AND clinic_id = ${params.clinicId}
+      `;
+      await tx.auditLog.create({
+        data: {
+          clinicId: params.clinicId,
+          actorType: "doctor",
+          actorId: params.userId,
+          action: "appointment.settle_debt",
+          entityType: "appointment",
+          entityId: existing.id,
+          metadata: { amountUzs: paymentAmount },
+        },
+      });
+      return language === "ru" ? "Оплата добавлена." : "To'lov qo'shildi.";
+    }
+
     if (params.payload.settleDebt) {
       const item = params.payload.settleDebt;
       const existing = await tx.appointment.findFirst({
@@ -1212,13 +1411,13 @@ export async function applyDoctorPendingPayload(params: {
       });
       if (!existing) return language === "ru" ? "Запись не найдена." : "Qabul topilmadi.";
       const pay = Math.min(existing.debtAmountUzs, Math.max(0, item.amountUzs));
-      await tx.appointment.update({
-        where: { id: existing.id },
-        data: {
-          paidAmountUzs: existing.paidAmountUzs + pay,
-          debtAmountUzs: existing.debtAmountUzs - pay,
-        },
-      });
+      await tx.$executeRaw`
+        UPDATE appointments
+        SET paid_amount_uzs = paid_amount_uzs + LEAST(debt_amount_uzs, ${pay}),
+            debt_amount_uzs = GREATEST(0, debt_amount_uzs - ${pay}),
+            updated_at = NOW()
+        WHERE id = ${existing.id} AND clinic_id = ${params.clinicId}
+      `;
       await tx.auditLog.create({
         data: {
           clinicId: params.clinicId,
@@ -1235,6 +1434,14 @@ export async function applyDoctorPendingPayload(params: {
 
     return language === "ru" ? "Действие не выполнено." : "Amal bajarilmadi.";
   });
+  const failed =
+    text.includes("topilmadi") ||
+    text.includes("band") ||
+    text.includes("bajarilmadi") ||
+    text.includes("не найден") ||
+    text.includes("занято") ||
+    text.includes("не выполнено");
+  return { ok: !failed, text };
 }
 
 export { addCalendarDays };

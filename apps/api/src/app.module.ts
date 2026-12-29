@@ -13,6 +13,8 @@ import { DoctorBotModule } from "./modules/doctor-bot/doctor-bot.module.js";
 import { NotificationsModule } from "./modules/notifications/notifications.module.js";
 import { PatientsModule } from "./modules/patients/patients.module.js";
 import { ReportsModule } from "./modules/reports/reports.module.js";
+import { RecallModule } from "./modules/recall/recall.module.js";
+import { SmartCalendarModule } from "./modules/smart-calendar/smart-calendar.module.js";
 import { WebhooksController } from "./webhooks/webhooks.controller.js";
 
 @Module({
@@ -30,6 +32,8 @@ import { WebhooksController } from "./webhooks/webhooks.controller.js";
     AiStyleModule,
     NotificationsModule,
     DoctorBotModule,
+    RecallModule,
+    SmartCalendarModule,
   ],
   controllers: [HealthController, WebhooksController],
 })

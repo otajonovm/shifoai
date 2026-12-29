@@ -218,6 +218,9 @@ function createClinicPrisma(overrides?: {
         return data;
       }),
     },
+    appointmentHold: {
+      findMany: vi.fn(async () => []),
+    },
   };
 
   const prisma = {

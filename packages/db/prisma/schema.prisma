@@ -126,6 +126,53 @@ enum NotificationDeliveryStatus {
   @@map("notification_delivery_status")
 }
 
+enum RecallTaskStatus {
+  pending
+  awaiting_approval
+  approved
+  sent
+  responded
+  booked
+  completed
+  skipped
+  failed
+  opted_out
+
+  @@map("recall_task_status")
+}
+
+enum WaitlistStatus {
+  waiting
+  eligible
+  offered
+  booked
+  expired
+  paused
+  cancelled
+
+  @@map("waitlist_status")
+}
+
+enum SlotOfferStatus {
+  offered
+  accepted
+  declined
+  expired
+  cancelled
+  superseded
+
+  @@map("slot_offer_status")
+}
+
+enum AppointmentHoldStatus {
+  active
+  released
+  consumed
+  expired
+
+  @@map("appointment_hold_status")
+}
+
 model Clinic {
   id                   String   @id @default(cuid())
   /// Stable pilot slug for CLI/admin (unique). Never patient PII.
@@ -180,6 +227,15 @@ model Clinic {
   digestDeliveries           DigestDelivery[]
   styleProfile               ClinicStyleProfile?
   instagramConnection        InstagramConnection?
+  recallRules                RecallRule[]
+  recallTasks                RecallTask[]
+  recallLogs                 RecallLog[]
+  contactPreferences         PatientContactPreference[]
+  waitlistEntries            WaitlistEntry[]
+  slotOffers                 SlotOffer[]
+  appointmentHolds           AppointmentHold[]
+  bookingLogs                BookingLog[]
+  voiceActionHistories       VoiceActionHistory[]
 
   @@map("clinics")
 }
@@ -213,6 +269,7 @@ model Service {
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   appointments Appointment[]
+  waitlistEntries WaitlistEntry[]
 
   @@index([clinicId, sortOrder])
   @@map("services")
@@ -361,6 +418,9 @@ model DoctorBotPendingAction {
   payload        Json
   expiresAt      DateTime  @map("expires_at")
   consumedAt     DateTime? @map("consumed_at")
+  state          String    @default("pending")
+  errorMessage   String?   @map("error_message")
+  executedAt     DateTime? @map("executed_at")
   createdAt      DateTime  @default(now()) @map("created_at")
 
   @@index([clinicId, expiresAt])
@@ -395,6 +455,12 @@ model Patient {
   drafts        PatientDraft[]
   importRows    ImportRow[]
   notes         PatientNote[]
+  recallTasks   RecallTask[]
+  recallLogs    RecallLog[]
+  contactPreference PatientContactPreference?
+  waitlistEntries WaitlistEntry[]
+  slotOffers    SlotOffer[]
+  bookingLogs   BookingLog[]
 
   @@index([clinicId, phoneE164])
   @@index([clinicId, createdAt])
@@ -445,12 +511,216 @@ model Appointment {
   clinicalNote    String?           @map("clinical_note")
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
+  recallTasks     RecallTask[]
+  bookingLogs     BookingLog[]
 
   @@index([clinicId, startsAt])
   @@index([patientId])
   @@index([clinicId, status])
   @@index([clinicId, debtAmountUzs])
   @@map("appointments")
+}
+
+model RecallRule {
+  id                 String   @id @default(cuid())
+  clinicId           String   @map("clinic_id")
+  clinic             Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  reason             String
+  enabled            Boolean  @default(true)
+  delayDays          Int      @default(0) @map("delay_days")
+  minIntervalDays    Int      @default(30) @map("min_interval_days")
+  maxAttempts        Int      @default(3) @map("max_attempts")
+  approvalMode       String   @default("manual") @map("approval_mode")
+  messageStyle       String   @default("professional") @map("message_style")
+  allowedChannels    Json     @default("[\"telegram\"]") @map("allowed_channels")
+  allowedTimeFrom    String   @default("09:00") @map("allowed_time_from")
+  allowedTimeTo      String   @default("18:00") @map("allowed_time_to")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@unique([clinicId, reason])
+  @@map("recall_rules")
+}
+
+model RecallTask {
+  id                    String           @id @default(cuid())
+  clinicId              String           @map("clinic_id")
+  clinic                Clinic           @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  patientId             String           @map("patient_id")
+  patient               Patient          @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  appointmentId         String?          @map("appointment_id")
+  appointment           Appointment?     @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  visitId               String?          @map("visit_id")
+  reason                String
+  dedupeKey             String           @map("dedupe_key")
+  scheduledAt           DateTime         @map("scheduled_at")
+  status                RecallTaskStatus @default(pending)
+  attemptCount          Int              @default(0) @map("attempt_count")
+  lastContactedAt       DateTime?        @map("last_contacted_at")
+  response              String?
+  bookedAppointmentId   String?          @map("booked_appointment_id")
+  messagePreview        String?          @map("message_preview")
+  deliveryStatus        String           @default("queued") @map("delivery_status")
+  externalMessageId     String?          @map("external_message_id")
+  deliveryError         String?          @map("delivery_error")
+  nextRetryAt           DateTime?        @map("next_retry_at")
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+  logs                  RecallLog[]
+
+  @@unique([clinicId, dedupeKey])
+  @@index([clinicId, status, scheduledAt])
+  @@index([patientId, lastContactedAt])
+  @@map("recall_tasks")
+}
+
+model RecallLog {
+  id        String     @id @default(cuid())
+  clinicId  String     @map("clinic_id")
+  clinic    Clinic     @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  taskId    String     @map("task_id")
+  task      RecallTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  patientId String     @map("patient_id")
+  patient   Patient    @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  eventType String     @map("event_type")
+  channel   String?
+  status    String
+  details   Json       @default("{}")
+  createdAt DateTime   @default(now()) @map("created_at")
+
+  @@index([clinicId, createdAt])
+  @@index([taskId, createdAt])
+  @@map("recall_logs")
+}
+
+model PatientContactPreference {
+  id                String   @id @default(cuid())
+  clinicId          String   @map("clinic_id")
+  clinic            Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  patientId         String   @unique @map("patient_id")
+  patient           Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  allowedChannels   Json     @default("[\"telegram\"]") @map("allowed_channels")
+  consentRecall     Boolean  @default(false) @map("consent_recall")
+  consentSmartFill  Boolean  @default(false) @map("consent_smart_fill")
+  optedOutAt        DateTime? @map("opted_out_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@index([clinicId, patientId])
+  @@map("patient_contact_preferences")
+}
+
+model WaitlistEntry {
+  id                 String         @id @default(cuid())
+  clinicId           String         @map("clinic_id")
+  clinic             Clinic         @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  patientId          String         @map("patient_id")
+  patient            Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  serviceId          String?        @map("service_id")
+  service            Service?       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  preferredDoctorId  String?        @map("preferred_doctor_id")
+  allowedDoctorIds   Json           @default("[]") @map("allowed_doctor_ids")
+  durationMinutes    Int            @map("duration_minutes")
+  preferredDays      Json           @default("[]") @map("preferred_days")
+  preferredTimeFrom  String         @default("09:00") @map("preferred_time_from")
+  preferredTimeTo    String         @default("18:00") @map("preferred_time_to")
+  availableFrom      DateTime       @map("available_from")
+  availableUntil     DateTime       @map("available_until")
+  priority           Int            @default(0)
+  reason             String?
+  channel            String         @default("telegram")
+  status             WaitlistStatus @default(waiting)
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+  offers             SlotOffer[]
+
+  @@index([clinicId, status, priority])
+  @@index([patientId, status])
+  @@map("waitlist_entries")
+}
+
+model SlotOffer {
+  id               String         @id @default(cuid())
+  clinicId         String         @map("clinic_id")
+  clinic           Clinic         @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  patientId        String         @map("patient_id")
+  patient          Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  waitlistEntryId  String         @map("waitlist_entry_id")
+  waitlistEntry    WaitlistEntry  @relation(fields: [waitlistEntryId], references: [id], onDelete: Cascade)
+  slotStart        DateTime       @map("slot_start")
+  slotEnd          DateTime       @map("slot_end")
+  tokenHash        String         @unique @map("token_hash")
+  channel          String
+  status           SlotOfferStatus @default(offered)
+  expiresAt        DateTime       @map("expires_at")
+  respondedAt      DateTime?      @map("responded_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  idempotencyKey   String?        @unique @map("idempotency_key")
+  holds            AppointmentHold[]
+  bookingLogs      BookingLog[]
+
+  @@index([clinicId, status, expiresAt])
+  @@index([waitlistEntryId, status])
+  @@map("slot_offers")
+}
+
+model AppointmentHold {
+  id        String               @id @default(cuid())
+  clinicId  String               @map("clinic_id")
+  clinic    Clinic               @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  slotStart DateTime             @map("slot_start")
+  slotEnd   DateTime             @map("slot_end")
+  offerId   String?              @map("offer_id")
+  offer     SlotOffer?           @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  expiresAt DateTime             @map("expires_at")
+  status    AppointmentHoldStatus @default(active)
+  createdAt DateTime             @default(now()) @map("created_at")
+
+  @@index([clinicId, slotStart, slotEnd, status])
+  @@index([offerId, status])
+  @@map("appointment_holds")
+}
+
+model BookingLog {
+  id            String   @id @default(cuid())
+  clinicId      String   @map("clinic_id")
+  clinic        Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  patientId     String   @map("patient_id")
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  appointmentId String?  @map("appointment_id")
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  offerId       String?  @map("offer_id")
+  offer         SlotOffer? @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  eventType     String   @map("event_type")
+  details       Json     @default("{}")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([clinicId, createdAt])
+  @@index([patientId, createdAt])
+  @@map("booking_logs")
+}
+
+model VoiceActionHistory {
+  id                String   @id @default(cuid())
+  clinicId          String   @map("clinic_id")
+  clinic            Clinic   @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  userId            String   @map("user_id")
+  telegramUserId    BigInt   @map("telegram_user_id")
+  messageId         String?  @map("message_id")
+  intent            String
+  entityType        String?  @map("entity_type")
+  entityId          String?  @map("entity_id")
+  actionSummary     String   @map("action_summary")
+  confirmationStatus String  @map("confirmation_status")
+  executionStatus   String   @map("execution_status")
+  errorMessage      String?  @map("error_message")
+  createdAt         DateTime @default(now()) @map("created_at")
+  executedAt        DateTime? @map("executed_at")
+
+  @@index([clinicId, createdAt])
+  @@index([userId, createdAt])
+  @@unique([clinicId, telegramUserId, messageId])
+  @@map("voice_action_history")
 }
 
 /// Idempotent morning/evening doctor-bot digest. Unique per clinic, user, type, and Tashkent date.

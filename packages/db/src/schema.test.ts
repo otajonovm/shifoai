@@ -185,6 +185,16 @@ it("documents RLS and the shifo_admin role", () => {
     "GRANT EXECUTE ON FUNCTION consume_tg_link_token(text, bigint, bigint) TO shifo_app",
   );
   expect(consumeFix).not.toContain("BYPASSRLS");
+  const recallGuards = readPackageFile(
+    "prisma/migrations/20261229120000_recall_delivery_guards/migration.sql",
+  );
+  expect(recallGuards).toContain("list_clinic_ids");
+  expect(recallGuards).toContain("SECURITY DEFINER");
+  expect(recallGuards).toContain("GRANT EXECUTE ON FUNCTION list_clinic_ids() TO shifo_app");
+  expect(recallGuards).toContain("COALESCE(\"service_id\", '')");
+  expect(recallGuards).not.toContain("BYPASSRLS");
+  expect(adminSql).toContain("recall_tasks");
+  expect(adminSql).toContain("voice_action_history");
   expect(modelBlock(schema, "Conversation")).toMatch(/status\s+ConversationStatus/);
   expect(modelBlock(schema, "Message")).toMatch(/senderType\s+MessageSenderType/);
 });
