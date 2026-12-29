@@ -72,7 +72,8 @@ describe("doctor bot helpers", () => {
     expect(verifyDoctorBotWebhookSecret("secret-value", "secret-value")).toBe(true);
     expect(verifyDoctorBotWebhookSecret("secret-value", "other-value!")).toBe(false);
     expect(verifyDoctorBotWebhookSecret(undefined, "secret-value")).toBe(false);
-    expect(verifyDoctorBotWebhookSecret("anything", null)).toBe(true);
+    expect(verifyDoctorBotWebhookSecret("anything", null)).toBe(false);
+    expect(verifyDoctorBotWebhookSecret("anything", "")).toBe(false);
   });
 
   it("parses PII-free callback_data and rejects unknown actions", () => {

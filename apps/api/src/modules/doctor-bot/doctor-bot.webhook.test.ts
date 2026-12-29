@@ -21,6 +21,13 @@ describe("doctor bot webhook", () => {
     expect(service.verifyWebhookSecret("wrong-secret!!")).toBe(false);
   });
 
+  it("rejects the webhook when the doctor bot secret is unset", () => {
+    delete process.env["DOCTOR_BOT_WEBHOOK_SECRET"];
+    const service = new DoctorBotService({} as never);
+    expect(service.verifyWebhookSecret("anything")).toBe(false);
+    expect(service.verifyWebhookSecret(undefined)).toBe(false);
+  });
+
   it("hashes /start link tokens before consume", () => {
     const raw = "link_abcdefghijklmnopqrstuvwxyz123456";
     expect(hashTelegramLinkToken(raw)).toHaveLength(64);
