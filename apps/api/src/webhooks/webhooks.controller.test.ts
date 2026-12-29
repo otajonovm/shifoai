@@ -1,11 +1,11 @@
-import { UnauthorizedException } from "@nestjs/common";
+import { NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { expect, it } from "vitest";
 import type { ConversationsService } from "../modules/conversations/conversations.service.js";
 import { WebhooksController } from "./webhooks.controller.js";
 
-it("acknowledges a generic webhook without reading the body", () => {
+it("rejects an unknown webhook channel", () => {
   const controller = new WebhooksController({} as ConversationsService, {} as never);
-  expect(controller.accept("instagram")).toEqual({ accepted: true });
+  expect(() => controller.accept("whatsapp")).toThrow(NotFoundException);
 });
 
 it("forwards a business connection with the clinic slug", async () => {

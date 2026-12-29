@@ -12,7 +12,6 @@ import { PRISMA } from "../../common/prisma.module.js";
 import { readBotToken, readBusinessSnapshot, readTelegramUsername, telegramMethod } from "./telegram-bot.js";
 import { TelegramConnectIndex } from "./telegram-connect-index.js";
 import {
-  DEMO_TELEGRAM_CLINIC_ID,
   DEMO_TELEGRAM_TEST_MESSAGE,
   TELEGRAM_CONNECT_TTL_MS,
   compactTelegramMeta,
@@ -280,6 +279,10 @@ export class ChannelsService {
     return this.index.clinicIdForBusinessConnection(businessConnectionId);
   }
 
+  resolveClinicIdBySlug(clinicSlug: string): Promise<string | null> {
+    return this.index.clinicIdForSlug(clinicSlug);
+  }
+
   async resolveBusinessOwnerTelegramId(
     clinicId: string,
     businessConnectionId: string | null,
@@ -371,7 +374,7 @@ export class ChannelsService {
     const byId = await this.index.clinicIdForBusinessConnection(event.businessConnectionId);
     const byUser = byId ? null : await this.index.clinicIdForUser(event.userId);
     const bySlug = byId || byUser || !clinicSlug ? null : await this.index.clinicIdForSlug(clinicSlug);
-    const clinicId = byId ?? byUser ?? bySlug ?? (clinicSlug ? null : DEMO_TELEGRAM_CLINIC_ID);
+    const clinicId = byId ?? byUser ?? bySlug;
     if (!clinicId) return;
     const saved = await this.writeBusinessState(clinicId, event.businessConnectionId, {
       userId: event.userId,

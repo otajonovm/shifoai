@@ -188,3 +188,93 @@ it("stores a Telegram Business owner reply on the patient chat and does not call
   expect(complete).not.toHaveBeenCalled();
   expect(conversationUpdates.some((row) => row.status === "handed_off")).toBe(true);
 });
+
+it("drops an unresolved business message instead of writing it to a default clinic", async () => {
+  const transaction = vi.fn();
+  const channels = {
+    applyTelegramWebhook: async () => undefined,
+    resolveClinicIdByBusinessConnection: async () => null,
+    resolveClinicIdBySlug: async () => null,
+    resolveBusinessOwnerTelegramId: async () => null,
+    allowsAutomation: async () => true,
+  };
+  const service = new ConversationsService(
+    { $transaction: transaction } as never,
+    { llm: { complete: vi.fn(), provider: "mock", model: "m" } } as unknown as AiService,
+    {} as AppointmentsService,
+    {} as NotificationsService,
+    channels as unknown as ChannelsService,
+  );
+
+  await service.handleTelegramWebhook({
+    business_message: {
+      message_id: 3,
+      text: "Salom",
+      from: { id: 5, first_name: "A" },
+      chat: { id: 5 },
+      business_connection_id: "bc_unknown",
+    },
+  });
+
+  expect(transaction).not.toHaveBeenCalled();
+});
+
+it("routes an unresolved business message by the webhook clinic slug", async () => {
+  const clinicIds: string[] = [];
+  let conversation: Record<string, unknown> | null = null;
+  const tx = {
+    $executeRaw: async () => 0,
+    message: {
+      findFirst: async () => null,
+      create: async ({ data }: { data: { clinicId: string } }) => data,
+    },
+    conversation: {
+      findFirst: async () => conversation,
+      create: async ({ data }: { data: { clinicId: string } }) => {
+        clinicIds.push(data.clinicId);
+        conversation = { id: "conv_slug", ...data, patient: null, status: "ai_active" };
+        return conversation;
+      },
+      update: async () => ({}),
+    },
+    clinic: {
+      findFirst: async () => ({ name: "Nur", doctorName: "Dr" }),
+    },
+    patient: {
+      findFirst: async () => null,
+      create: async ({ data }: { data: { clinicId: string } }) => ({ id: "pat_1", ...data }),
+    },
+  };
+  const prisma = {
+    $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
+  };
+  const channels = {
+    applyTelegramWebhook: async () => undefined,
+    resolveClinicIdByBusinessConnection: async () => null,
+    resolveClinicIdBySlug: async (slug: string) => (slug === "nur" ? "clinicnur1" : null),
+    resolveBusinessOwnerTelegramId: async () => null,
+    allowsAutomation: async () => false,
+  };
+  const service = new ConversationsService(
+    prisma as never,
+    { llm: { complete: vi.fn(), provider: "mock", model: "m" } } as unknown as AiService,
+    {} as AppointmentsService,
+    {} as NotificationsService,
+    channels as unknown as ChannelsService,
+  );
+
+  await service.handleTelegramWebhook(
+    {
+      business_message: {
+        message_id: 4,
+        text: "Qabul",
+        from: { id: 8, first_name: "A" },
+        chat: { id: 8 },
+        business_connection_id: "bc_pending",
+      },
+    },
+    "nur",
+  );
+
+  expect(clinicIds).toEqual(["clinicnur1"]);
+});
