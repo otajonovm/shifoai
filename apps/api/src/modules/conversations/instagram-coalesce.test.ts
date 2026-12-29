@@ -21,6 +21,7 @@ function createHarness(options: {
   const persistedAi: string[] = [];
   const sent: string[] = [];
   const patientsCreated: Array<{ phoneE164?: string | null; fullName?: string }> = [];
+  let familyPhonePatients: Array<{ id: string; fullName: string; phoneE164: string }> = [];
   let completeCalls = 0;
 
   const clinic = {
@@ -85,6 +86,7 @@ function createHarness(options: {
     },
     patient: {
       findFirst: async () => null,
+      findMany: async () => familyPhonePatients,
       create: async ({
         data,
       }: {
@@ -185,7 +187,18 @@ function createHarness(options: {
     instagram as unknown as InstagramChannelService,
   );
 
-  return { service, complete, created, persistedAi, sent, patientsCreated, appointments };
+  return {
+    service,
+    complete,
+    created,
+    persistedAi,
+    sent,
+    patientsCreated,
+    appointments,
+    setFamilyPhonePatients: (rows: Array<{ id: string; fullName: string; phoneE164: string }>) => {
+      familyPhonePatients = rows;
+    },
+  };
 }
 
 describe("Instagram coalesced inbound + booking phone", () => {
@@ -314,5 +327,73 @@ describe("Instagram coalesced inbound + booking phone", () => {
     expect(harness.appointments.create).not.toHaveBeenCalled();
     expect(toolErrors[0]).toMatch(/double-check/i);
     expect(harness.sent[0]).toContain("+998 90 123 45 67");
+  });
+
+  it("does not book when a shared family phone matches more than one name", async () => {
+    const toolErrors: string[] = [];
+    const harness = createHarness({
+      complete: (request, index) => {
+        if (index === 0) {
+          return {
+            text: "",
+            inputTokens: 8,
+            outputTokens: 4,
+            toolCalls: [
+              {
+                name: "book_appointment",
+                arguments: {
+                  patientName: "Karimov",
+                  phone: "+998901234567",
+                  serviceId: "svc_plomba",
+                  startsAt: "2026-12-24T05:00:00.000Z",
+                },
+              },
+            ],
+            modelContent: {
+              role: "model",
+              parts: [
+                {
+                  functionCall: {
+                    name: "book_appointment",
+                    args: {
+                      patientName: "Karimov",
+                      phone: "+998901234567",
+                      serviceId: "svc_plomba",
+                      startsAt: "2026-12-24T05:00:00.000Z",
+                    },
+                  },
+                },
+              ],
+            },
+          };
+        }
+        const toolTurn = request.contents?.find((turn) =>
+          turn.parts.some((part) => part.functionResponse?.name === "book_appointment"),
+        );
+        const response = toolTurn?.parts.find((part) => part.functionResponse)?.functionResponse
+          ?.response as { error?: string } | undefined;
+        if (response?.error) toolErrors.push(response.error);
+        return {
+          text: "Iltimos, bemorning to'liq ismini yozing.",
+          inputTokens: 10,
+          outputTokens: 12,
+          toolCalls: [],
+        };
+      },
+    });
+    harness.setFamilyPhonePatients([
+      { id: "pat_a", fullName: "Aziza Karimova", phoneE164: "+998901234567" },
+      { id: "pat_b", fullName: "Jasur Karimov", phoneE164: "+998901234567" },
+    ]);
+
+    await harness.service.handleInstagramInboundMessage("clinic01nur", {
+      senderId: "patient_1",
+      messageId: "mid_family",
+      text: "Karimovni yozib qo'ying, raqam +998901234567",
+    });
+
+    expect(harness.patientsCreated.some((row) => row.phoneE164 === "+998901234567")).toBe(false);
+    expect(harness.appointments.create).not.toHaveBeenCalled();
+    expect(toolErrors[0]).toMatch(/full name/i);
   });
 });

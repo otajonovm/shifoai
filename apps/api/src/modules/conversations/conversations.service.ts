@@ -15,6 +15,7 @@ import {
   maskPii,
   normalizeAiBookingPhone,
   parseStyleProfile,
+  selectPatientByPhoneAndName,
   preferLanguage,
   runToolCallingLoop,
   sanitizePatientReply,
@@ -1497,22 +1498,33 @@ export class ConversationsService {
       }
       const phone = parsedPhone.phone;
 
-      const patient = await withClinic(this.prisma, clinicId, async (tx) => {
-        let row = await tx.patient.findFirst({
+      const selected = await withClinic(this.prisma, clinicId, async (tx) => {
+        const rows = await tx.patient.findMany({
           where: { clinicId, phoneE164: phone, mergedIntoId: null },
         });
-        if (!row) {
-          row = await tx.patient.create({
-            data: {
-              clinicId,
-              fullName: patientName,
-              phoneE164: phone,
-              familyRelation: "O'zi",
-            },
-          });
-        }
-        return row;
+        return selectPatientByPhoneAndName(rows, { phoneE164: phone, patientName });
       });
+      if (selected.kind === "ambiguous") {
+        return {
+          response: {
+            ok: false,
+            error: "Several patients share this phone. Ask for the patient's full name.",
+          },
+        };
+      }
+      const patient =
+        selected.kind === "match"
+          ? selected.patient
+          : await withClinic(this.prisma, clinicId, (tx) =>
+              tx.patient.create({
+                data: {
+                  clinicId,
+                  fullName: patientName,
+                  phoneE164: phone,
+                  familyRelation: "O'zi",
+                },
+              }),
+            );
 
       try {
         const appt = await this.appointments.create(clinicId, "ai", {
