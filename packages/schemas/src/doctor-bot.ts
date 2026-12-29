@@ -53,6 +53,18 @@ export const doctorCommandIntentSchema = z.enum([
   "settle_debt",
   "revenue_report",
   "debtors_list",
+  "get_recall_tasks",
+  "get_waitlist",
+  "get_action_history",
+  "get_schedule",
+  "get_free_slots",
+  "find_patient",
+  "get_patient_summary",
+  "get_revenue",
+  "get_debts",
+  "create_patient",
+  "update_patient",
+  "add_payment",
   "clarify",
   "unknown",
 ]);
@@ -166,6 +178,12 @@ export const doctorPendingPayloadSchema = z.object({
     .object({
       appointmentId: z.string().min(1),
       amountUzs: z.number().int().min(0),
+    })
+    .optional(),
+  addPayment: z
+    .object({
+      appointmentId: z.string().min(1),
+      amountUzs: z.number().int().min(1),
     })
     .optional(),
 });

@@ -111,6 +111,24 @@ async function assertNoOverlap(
       message: "Bu vaqt band. Boshqa slot tanlang.",
     });
   }
+  const holds = await tx.appointmentHold.findMany({
+    where: {
+      clinicId,
+      status: "active",
+      expiresAt: { gt: new Date() },
+    },
+    select: { slotStart: true, slotEnd: true },
+  });
+  const holdConflict = holds.some((hold) => {
+    const otherEnd = hold.slotEnd.getTime() + bufferMinutes * 60_000;
+    return startMs < otherEnd && hold.slotStart.getTime() < blockEndMs;
+  });
+  if (holdConflict) {
+    throw new ConflictException({
+      code: "SLOT_CONFLICT",
+      message: "Bu vaqt band. Boshqa slot tanlang.",
+    });
+  }
 }
 
 @Injectable()
@@ -334,6 +352,23 @@ export class AppointmentsService {
           entityId: id,
         },
       });
+      if (input.startAt && existing.startsAt.getTime() !== startsAt.getTime()) {
+        await tx.outboxEvent.create({
+          data: {
+            clinicId,
+            type: "slot.available",
+            payload: {
+              appointmentId: existing.id,
+              patientId: existing.patientId,
+              slotStart: existing.startsAt.toISOString(),
+              slotEnd: (existing.endsAt ?? existing.startsAt).toISOString(),
+              serviceId: existing.serviceId,
+              reason: "appointment.rescheduled",
+              newSlotStart: startsAt.toISOString(),
+            },
+          },
+        });
+      }
       return mapAppointment(row as AppointmentRow);
     });
   }
@@ -373,6 +408,22 @@ export class AppointmentsService {
           metadata: { status: dbStatus },
         },
       });
+      if (dbStatus === "cancelled") {
+        await tx.outboxEvent.create({
+          data: {
+            clinicId,
+            type: "slot.available",
+            payload: {
+              appointmentId: existing.id,
+              patientId: existing.patientId,
+              slotStart: existing.startsAt.toISOString(),
+              slotEnd: (existing.endsAt ?? existing.startsAt).toISOString(),
+              serviceId: existing.serviceId,
+              reason: "appointment.cancelled",
+            },
+          },
+        });
+      }
       return mapAppointment(row as AppointmentRow);
     });
   }

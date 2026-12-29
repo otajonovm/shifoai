@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { TelegramBusinessAdapter } from "./telegram-business.js";
 import { defaultTelegramCapabilities, inboundMessageSchema, type ChannelAdapter } from "./types.js";
 
@@ -173,4 +173,42 @@ it("parses Telegram Business webhook and verifies secret", () => {
     telegramUserId: "9",
     username: "dr_a",
   });
+});
+
+it("does not fabricate Telegram delivery success when token is missing", async () => {
+  const adapter = new TelegramBusinessAdapter("", "whsec");
+  await expect(adapter.sendText({ chatId: "77", text: "Test" })).rejects.toThrow(
+    "Telegram bot token is not configured",
+  );
+});
+
+it("returns external message id only for a successful Telegram provider response", async () => {
+  const fetchFn = vi.fn(async () =>
+    new Response(
+      JSON.stringify({ ok: true, result: { message_id: 321 } }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    ),
+  );
+  const adapter = new TelegramBusinessAdapter("valid-token", "whsec", fetchFn as unknown as typeof fetch);
+  await expect(
+    adapter.sendText({ chatId: "77", text: "Test", businessConnectionId: "bc_1" }),
+  ).resolves.toEqual({ externalMessageId: "321" });
+});
+
+it("rejects Telegram HTTP and provider errors", async () => {
+  const httpError = vi.fn(async () =>
+    new Response(JSON.stringify({ ok: false, description: "Unauthorized" }), { status: 401 }),
+  );
+  const adapter = new TelegramBusinessAdapter("invalid-token", "whsec", httpError as unknown as typeof fetch);
+  await expect(adapter.sendText({ chatId: "77", text: "Test" })).rejects.toThrow(
+    "Telegram sendMessage failed",
+  );
+
+  const providerError = vi.fn(async () =>
+    new Response(JSON.stringify({ ok: false, description: "Too Many Requests" }), { status: 429 }),
+  );
+  const retryable = new TelegramBusinessAdapter("valid-token", "whsec", providerError as unknown as typeof fetch);
+  await expect(retryable.sendText({ chatId: "77", text: "Test" })).rejects.toThrow(
+    "Telegram sendMessage failed",
+  );
 });

@@ -53,6 +53,14 @@ import { NotificationsService } from "../notifications/notifications.service.js"
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 
+function recallResponseKind(text: string): "positive" | "negative" | "unclear" {
+  const positive = /(^|[^\p{L}\p{N}])(ha|haqa|tasdiq|yozil|band|kelaman|roziman|да|подтверждаю|подтверд)(?=$|[^\p{L}\p{N}])/u;
+  const negative = /(^|[^\p{L}\p{N}])(yoq|yo'q|rad|kerak emas|xohlamayman|нет|отказ)(?=$|[^\p{L}\p{N}])/u;
+  if (positive.test(text)) return "positive";
+  if (negative.test(text)) return "negative";
+  return "unclear";
+}
+
 type ConversationRow = {
   id: string;
   clinicId: string;
@@ -831,6 +839,45 @@ export class ConversationsService {
       channel: "telegram_business",
       businessConnectionId: inbound.businessConnectionId ?? null,
       skipAutomation,
+    });
+
+    await withClinic(this.prisma, clinicId, async (tx) => {
+      const identity = await tx.channelIdentity?.findFirst({
+        where: {
+          clinicId,
+          externalUserId: inbound.externalUserId,
+          channelAccount: { kind: "telegram" },
+        },
+        select: { patientId: true },
+        orderBy: { updatedAt: "desc" },
+      });
+      if (!identity?.patientId) return;
+      const task = await tx.recallTask?.findFirst({
+        where: {
+          clinicId,
+          patientId: identity.patientId,
+          status: { in: ["sent", "responded"] },
+        },
+        orderBy: { lastContactedAt: "desc" },
+      });
+      if (!task) return;
+      const normalized = (inbound.text ?? "").toLowerCase();
+      const response = recallResponseKind(normalized);
+      await tx.recallTask?.update({
+        where: { id: task.id },
+        data: { status: "responded", response },
+      });
+      await tx.recallLog?.create({
+        data: {
+          clinicId,
+          taskId: task.id,
+          patientId: identity.patientId,
+          eventType: "recall.patient.responded",
+          channel: "telegram",
+          status: response,
+          details: {},
+        },
+      });
     });
 
     return { accepted: true };

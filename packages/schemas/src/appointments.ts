@@ -27,6 +27,7 @@ export const appointmentSourceSchema = z.enum([
   "instagram",
   "whatsapp",
   "import",
+  "smart_calendar",
 ]);
 export type AppointmentSource = z.infer<typeof appointmentSourceSchema>;
 
