@@ -20,7 +20,7 @@ interface AuthState {
   accessToken: string | null;
   loading: boolean;
   telegram: boolean;
-  login: (identifier: string, password: string) => Promise<void>;
+  login: (identifier: string, password: string, clinicSlug?: string) => Promise<void>;
   logout: () => Promise<void>;
   api: ReturnType<typeof createWebApiClient>;
 }
@@ -127,8 +127,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applySession, clearSession]);
 
   const login = useCallback(
-    async (identifier: string, password: string) => {
-      const session = await createWebApiClient().login({ identifier, password });
+    async (identifier: string, password: string, clinicSlug?: string) => {
+      const session = await createWebApiClient().login({
+        identifier,
+        password,
+        ...(clinicSlug ? { clinicSlug } : {}),
+      });
       bootstrapPromise = null;
       applySession(session.accessToken, session.user);
     },

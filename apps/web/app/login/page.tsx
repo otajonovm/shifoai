@@ -13,9 +13,12 @@ export default function LoginPage() {
   const { login, user, loading, telegram } = useAuth();
   const [identifier, setIdentifier] = useState("doctor@shifoai.uz");
   const [password, setPassword] = useState("");
+  const [clinicSlug, setClinicSlug] = useState("");
+  const [needsClinicSlug, setNeedsClinicSlug] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
     identifier?: string;
     password?: string;
+    clinicSlug?: string;
   }>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -44,7 +47,7 @@ export default function LoginPage() {
   async function onSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setError(null);
-    const nextErrors: { identifier?: string; password?: string } = {};
+    const nextErrors: { identifier?: string; password?: string; clinicSlug?: string } = {};
     if (!identifier.trim()) {
       nextErrors.identifier = "Email yoki telefonni kiriting.";
     }
@@ -53,17 +56,23 @@ export default function LoginPage() {
     } else if (password.length < 8) {
       nextErrors.password = "Parol kamida 8 ta belgidan iborat bo'lishi kerak.";
     }
+    if (needsClinicSlug && !clinicSlug.trim()) {
+      nextErrors.clinicSlug = "Klinika kodini kiriting.";
+    }
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
     setSubmitting(true);
     try {
-      await login(identifier.trim(), password);
+      await login(identifier.trim(), password, clinicSlug.trim() || undefined);
       router.replace("/");
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         setError("Juda ko'p urinish. 15 daqiqadan keyin qayta urinib ko'ring.");
+      } else if (err instanceof ApiError && err.status === 409) {
+        setNeedsClinicSlug(true);
+        setError("Bu email yoki telefon bir nechta klinikada bor. Klinika kodini kiriting.");
       } else {
         setError("Email/telefon yoki parol noto'g'ri.");
       }
@@ -88,6 +97,17 @@ export default function LoginPage() {
               onChange={(event) => setIdentifier(event.target.value)}
             />
           </Field>
+          {needsClinicSlug ? (
+            <Field label="Klinika kodi" error={fieldErrors.clinicSlug}>
+              <Input
+                name="clinicSlug"
+                autoComplete="organization"
+                value={clinicSlug}
+                error={Boolean(fieldErrors.clinicSlug)}
+                onChange={(event) => setClinicSlug(event.target.value)}
+              />
+            </Field>
+          ) : null}
           <Field label="Parol" error={fieldErrors.password}>
             <div className="shifo-password">
               <Input

@@ -4,6 +4,7 @@ import { clinicRoleSchema } from "./auth.js";
 export const authLoginRequestSchema = z.strictObject({
   identifier: z.string().min(3).max(160),
   password: z.string().min(8).max(128),
+  clinicSlug: z.string().min(1).max(80).optional(),
 });
 export type AuthLoginRequest = z.infer<typeof authLoginRequestSchema>;
 
