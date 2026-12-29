@@ -17,6 +17,11 @@ import {
   tashkentYmd,
   type WorkingHoursInput,
 } from "./doctor-slots.js";
+import {
+  normalizePatientName as normalizeName,
+  patientNamesMatch,
+  selectPatientByPhoneAndName,
+} from "./patient-match.js";
 import { normalizeAiBookingPhone } from "./phone.js";
 
 const ACTIVE_STATUSES = ["scheduled", "confirmed", "completed"] as const;
@@ -27,15 +32,8 @@ export interface DoctorCommandExecResult {
   payload?: DoctorPendingPayload;
 }
 
-function normalizeName(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
 function namesMatch(fullName: string, query: string): boolean {
-  const left = normalizeName(fullName);
-  const right = normalizeName(query);
-  if (!left || !right) return false;
-  return left === right || left.includes(right) || right.includes(left);
+  return patientNamesMatch(fullName, query);
 }
 
 function formatWhen(date: Date): string {
@@ -501,22 +499,47 @@ export async function executeDoctorCommand(params: {
         };
       }
       const phoneE164 = phoneResult?.ok ? phoneResult.phone : null;
-      const matches = await findPatients(tx, params.clinicId, {
-        name: args.patientName,
-        phone: phoneE164 ?? undefined,
-      });
-      if (matches.length > 1 && !phoneE164) {
-        const names = matches.slice(0, 5).map((row) => row.fullName).join(", ");
-        return {
-          kind: "reply",
-          text:
-            prefix +
-            (language === "ru"
-              ? `Несколько пациентов: ${names}. Уточните имя или телефон.`
-              : `Bir nechta bemor topildi: ${names}. Ism yoki telefonni aniqlashtiring.`),
-        };
+      let patient: Awaited<ReturnType<typeof findPatients>>[number] | null = null;
+      if (phoneE164) {
+        const rows = await tx.patient.findMany({
+          where: { clinicId: params.clinicId, phoneE164, mergedIntoId: null },
+        });
+        const onPhone = rows.filter(
+          (row) => row.phoneE164 === phoneE164 && row.mergedIntoId == null,
+        );
+        const selected = selectPatientByPhoneAndName(onPhone, {
+          phoneE164,
+          patientName: args.patientName ?? "",
+        });
+        if (selected.kind === "ambiguous") {
+          const names = selected.names.slice(0, 5).join(", ");
+          return {
+            kind: "reply",
+            text:
+              prefix +
+              (language === "ru"
+                ? `На этом номере несколько пациентов: ${names}. Уточните полное имя.`
+                : `Bu raqamda bir nechta bemor bor: ${names}. To'liq ismni yozing.`),
+          };
+        }
+        patient = selected.kind === "match" ? selected.patient : null;
+      } else {
+        const matches = await findPatients(tx, params.clinicId, {
+          name: args.patientName,
+        });
+        if (matches.length > 1) {
+          const names = matches.slice(0, 5).map((row) => row.fullName).join(", ");
+          return {
+            kind: "reply",
+            text:
+              prefix +
+              (language === "ru"
+                ? `Несколько пациентов: ${names}. Уточните имя или телефон.`
+                : `Bir nechta bemor topildi: ${names}. Ism yoki telefonni aniqlashtiring.`),
+          };
+        }
+        patient = matches[0] ?? null;
       }
-      const patient = matches[0] ?? null;
       const conflict = await hasConflict(
         tx,
         params.clinicId,

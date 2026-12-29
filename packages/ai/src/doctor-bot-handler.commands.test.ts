@@ -51,6 +51,14 @@ function sentTexts(fetchFn: ReturnType<typeof telegramFetch>): string[] {
 function createClinicPrisma(overrides?: {
   linked?: boolean;
   appointments?: AppointmentRow[];
+  patients?: Array<{
+    id: string;
+    clinicId: string;
+    fullName: string;
+    phoneE164: string | null;
+    medicalNotes: string | null;
+    mergedIntoId: string | null;
+  }>;
 }) {
   const patients: Array<{
     id: string;
@@ -59,7 +67,7 @@ function createClinicPrisma(overrides?: {
     phoneE164: string | null;
     medicalNotes: string | null;
     mergedIntoId: string | null;
-  }> = [
+  }> = overrides?.patients ?? [
     {
       id: PATIENT_ID,
       clinicId: CLINIC_ID,
@@ -882,6 +890,63 @@ describe("voice checkout and debt commands", () => {
     expect(sentTexts(fetchFn)[0]).toContain("Qarzdorlar");
     expect(sentTexts(fetchFn)[0]).toContain("Alisher Karimov");
   });
+});
+
+it("asks for a full name when a family shares one phone", async () => {
+  const prisma = createClinicPrisma({
+    appointments: [],
+    patients: [
+      {
+        id: "pat_family_1",
+        clinicId: CLINIC_ID,
+        fullName: "Aziza Karimova",
+        phoneE164: "+998901234567",
+        medicalNotes: null,
+        mergedIntoId: null,
+      },
+      {
+        id: "pat_family_2",
+        clinicId: CLINIC_ID,
+        fullName: "Jasur Karimov",
+        phoneE164: "+998901234567",
+        medicalNotes: null,
+        mergedIntoId: null,
+      },
+    ],
+  });
+  const fetchFn = telegramFetch();
+  await handleDoctorBotUpdate({
+    prisma,
+    update: {
+      update_id: 91,
+      message: {
+        message_id: 51,
+        text: "Karimovga ertaga 10:00 ga plomba, telefon 90 123 45 67",
+        chat: { id: CHAT_ID },
+        from: { id: TELEGRAM_USER_ID },
+      },
+    },
+    token: BOT_TOKEN,
+    fetchFn: fetchFn as unknown as typeof fetch,
+    pendingStore: new MemoryDoctorPendingStore(),
+    parseCommand: async () => ({
+      language: "uz",
+      transcript: "Karimovga ertaga 10:00 ga plomba",
+      intent: "create_appointment",
+      missing: [],
+      args: {
+        patientName: "Karimov",
+        phone: "90 123 45 67",
+        serviceName: "Plomba",
+        date: "2026-12-26",
+        time: "10:00",
+      },
+    }),
+  });
+  expect(prisma.__appointments).toHaveLength(0);
+  expect(sentTexts(fetchFn)[0]).toContain("bir nechta bemor");
+  expect(sentTexts(fetchFn)[0]).toContain("Aziza Karimova");
+  expect(sentTexts(fetchFn)[0]).toContain("Jasur Karimov");
 });
 
 describe("phone normalization for doctor commands", () => {

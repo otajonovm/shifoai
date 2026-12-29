@@ -115,6 +115,12 @@ export {
   type AiBookingPhoneResult,
 } from "./phone.js";
 export {
+  normalizePatientName,
+  patientNamesMatch,
+  selectPatientByPhoneAndName,
+  type PatientPhoneMatch,
+} from "./patient-match.js";
+export {
   analyzeDoctorStyle,
   formatStyleProfileForPrompt,
   heuristicAnalyzeStyle,
