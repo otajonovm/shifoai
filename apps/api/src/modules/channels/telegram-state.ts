@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import type { TelegramConnection, TelegramConnectionStatus } from "@shifoai/schemas";
 
 export const TELEGRAM_CONNECT_TTL_MS = 15 * 60 * 1000;
-export const DEMO_TELEGRAM_CLINIC_ID = "clinic01nur";
 export const TELEGRAM_WEBHOOK_PATH = "/webhooks/telegram";
 
 export const DEMO_TELEGRAM_TEST_MESSAGE =

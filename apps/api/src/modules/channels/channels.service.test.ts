@@ -177,11 +177,10 @@ it("routes a business connection by clinic slug and ignores an unknown slug", as
   expect(rows[0]?.businessConnectionId).toBe("BcSlug1");
 });
 
-it("falls back to the demo clinic only when the webhook has no slug", async () => {
+it("ignores an unresolved business connection even when the webhook has no slug", async () => {
   const { service, rows } = createHarness();
   await service.applyTelegramWebhook(businessEvent({ businessConnectionId: "BcDemo1" }));
-  expect(rows[0]?.clinicId).toBe("clinic01nur");
-  expect(rows[0]?.status).toBe("active");
+  expect(rows).toHaveLength(0);
 });
 
 it("stores a manual business connection id", async () => {

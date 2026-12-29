@@ -524,7 +524,7 @@ export class ConversationsService {
     }
 
     if (event.kind === "business_message" || event.kind === "edited_business_message") {
-      return this.ingestTelegramInbound(event.inbound);
+      return this.ingestTelegramInbound(event.inbound, clinicSlug);
     }
 
     return { accepted: true };
@@ -755,11 +755,17 @@ export class ConversationsService {
 
   private async ingestTelegramInbound(
     inbound: InboundMessage,
+    clinicSlug?: string,
   ): Promise<{ accepted: true; duplicate?: boolean }> {
     const resolved = inbound.businessConnectionId
       ? await this.channels.resolveClinicIdByBusinessConnection(inbound.businessConnectionId)
       : null;
-    const clinicId = resolved ?? "clinic01nur";
+    const clinicId =
+      resolved ?? (clinicSlug ? await this.channels.resolveClinicIdBySlug(clinicSlug) : null);
+    if (!clinicId) {
+      this.logger.warn(JSON.stringify({ event: "telegram_inbound_unresolved" }));
+      return { accepted: true };
+    }
     const skipAutomation = !(await this.channels.allowsAutomation(
       clinicId,
       inbound.businessConnectionId ?? null,

@@ -11,6 +11,7 @@ import {
   Logger,
   Req,
   Res,
+  NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
 import {
@@ -128,10 +129,7 @@ export class WebhooksController {
   }
 
   @Post(":channel")
-  accept(@Param("channel") channel: string): WebhookAck {
-    if (channel === "telegram" || channel === "instagram") {
-      return webhookAckSchema.parse({ accepted: true });
-    }
-    return webhookAckSchema.parse({ accepted: true });
+  accept(@Param("channel") _channel: string): never {
+    throw new NotFoundException("Unknown webhook channel");
   }
 }
