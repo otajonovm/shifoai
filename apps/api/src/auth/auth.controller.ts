@@ -39,7 +39,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSession> {
-    const session = await this.auth.login(body.identifier, body.password, req.ip);
+    const session = await this.auth.login(body.identifier, body.password, req.ip, body.clinicSlug);
     this.setRefreshCookie(res, session.refreshToken);
     return authSessionSchema.parse({
       accessToken: session.accessToken,

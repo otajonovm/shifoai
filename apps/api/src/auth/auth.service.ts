@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -17,6 +18,7 @@ import {
   type ClinicRole,
 } from "@shifoai/schemas";
 import { PRISMA } from "../common/prisma.module.js";
+import { chooseLoginCandidate } from "./choose-login.js";
 import { decideRefresh } from "./refresh-token.js";
 import { JwtService } from "./jwt.service.js";
 import { LoginLockoutService } from "./login-lockout.service.js";
@@ -31,6 +33,7 @@ const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 type LoginUserRow = {
   id: string;
   clinic_id: string;
+  clinic_slug: string;
   password_hash: string;
   role: ClinicRole;
   is_active: boolean;
@@ -99,17 +102,17 @@ export class AuthService {
     };
   }
 
-  private async lookupLoginUser(identifier: string): Promise<LoginUserRow | null> {
-    const rows = await this.prisma.$queryRaw<LoginUserRow[]>`
+  private async lookupLoginUsers(identifier: string): Promise<LoginUserRow[]> {
+    return this.prisma.$queryRaw<LoginUserRow[]>`
       SELECT * FROM auth_lookup_user_for_login(${identifier})
     `;
-    return rows[0] ?? null;
   }
 
   async login(
     identifier: string,
     password: string,
     ip?: string,
+    clinicSlug?: string,
   ): Promise<AuthSession & { refreshToken: string }> {
     if (await this.lockout.isLocked(identifier, ip)) {
       throw new HttpException("Too many login attempts", HttpStatus.TOO_MANY_REQUESTS);
@@ -117,18 +120,28 @@ export class AuthService {
 
     const normalized = identifier.trim().toLowerCase();
     const phoneCandidate = identifier.trim();
-    const user =
-      (await this.lookupLoginUser(normalized)) ??
-      (normalized === phoneCandidate ? null : await this.lookupLoginUser(phoneCandidate));
-
-    const valid =
-      user !== null &&
-      user.is_active &&
-      (await this.passwords.verify(password, user.password_hash));
-    if (!valid || !user) {
+    const found = [
+      ...(await this.lookupLoginUsers(normalized)),
+      ...(normalized === phoneCandidate ? [] : await this.lookupLoginUsers(phoneCandidate)),
+    ];
+    const candidates = [...new Map(found.map((row) => [row.id, row])).values()].filter(
+      (row) => row.is_active,
+    );
+    const verified: Array<LoginUserRow & { clinicSlug: string }> = [];
+    for (const row of candidates) {
+      if (await this.passwords.verify(password, row.password_hash)) {
+        verified.push({ ...row, clinicSlug: row.clinic_slug });
+      }
+    }
+    const chosen = chooseLoginCandidate(verified, clinicSlug);
+    if (chosen.kind === "clinic_required") {
+      throw new ConflictException("Clinic code required");
+    }
+    if (chosen.kind !== "one") {
       await this.lockout.registerFailure(identifier, ip);
       throw new UnauthorizedException("Invalid credentials");
     }
+    const user = chosen.user;
 
     await this.lockout.clear(identifier);
     const session = await this.issueSession({

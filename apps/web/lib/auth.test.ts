@@ -14,4 +14,11 @@ it("accepts demo doctor login identifiers", () => {
       password: "Demo1234!",
     }).identifier,
   ).toBe("+998901234567");
+  expect(
+    authLoginRequestSchema.parse({
+      identifier: "doctor@shifoai.uz",
+      password: "Demo1234!",
+      clinicSlug: "nur",
+    }).clinicSlug,
+  ).toBe("nur");
 });
