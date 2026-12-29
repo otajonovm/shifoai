@@ -11,8 +11,7 @@ export function verifyDoctorBotWebhookSecret(
   provided: string | undefined,
   expected: string | null | undefined,
 ): boolean {
-  if (!expected) return true;
-  if (!provided) return false;
+  if (!expected || !provided) return false;
   const left = Buffer.from(provided);
   const right = Buffer.from(expected);
   if (left.length !== right.length) return false;

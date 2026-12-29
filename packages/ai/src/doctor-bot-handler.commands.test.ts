@@ -695,31 +695,28 @@ describe("parseDoctorCommandWithGemini", () => {
     vi.restoreAllMocks();
   });
 
-  it("sends inline ogg audio and clinic clock context without logging secrets", async () => {
-    const fetchMock = vi.fn(async (_input: string, _init?: RequestInit) =>
-      new Response(
+  it("transcribes audio first, then sends only masked text to the command parser", async () => {
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as {
+        contents: Array<{ parts: Array<{ inlineData?: unknown; text?: string }> }>;
+      };
+      const hasAudio = body.contents[0]?.parts.some((part) => part.inlineData);
+      const text = hasAudio
+        ? "ertaga bo'sh vaqtlar, telefon +998901234567"
+        : JSON.stringify({
+            language: "uz",
+            transcript: "ertaga bo'sh vaqtlar, telefon [PHONE_1]",
+            intent: "free_slots",
+            missing: [],
+            args: { date: "2026-12-26", phone: "[PHONE_1]" },
+          });
+      return new Response(
         JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    text: JSON.stringify({
-                      language: "uz",
-                      transcript: "ertaga bo'sh vaqtlar",
-                      intent: "free_slots",
-                      missing: [],
-                      args: { date: "2026-12-26" },
-                    }),
-                  },
-                ],
-              },
-            },
-          ],
+          candidates: [{ content: { parts: [{ text }] } }],
         }),
         { status: 200 },
-      ),
-    );
+      );
+    });
     const parsed = await parseDoctorCommandWithGemini({
       audio: { bytes: new Uint8Array([9, 8, 7]), mimeType: "audio/ogg" },
       clinic: {
@@ -733,12 +730,60 @@ describe("parseDoctorCommandWithGemini", () => {
     });
     expect(parsed.intent).toBe("free_slots");
     expect(parsed.args.date).toBe("2026-12-26");
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
-    const body = JSON.parse(String(init?.body));
-    expect(body.contents[0].parts[1].inlineData.mimeType).toBe("audio/ogg");
-    expect(body.systemInstruction.parts[0].text).toContain("Asia/Tashkent");
-    expect(body.systemInstruction.parts[0].text).toContain("Plomba");
-    expect(JSON.stringify(body)).not.toContain("gemini-secret-key");
+    expect(parsed.args.phone).toBe("+998901234567");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const first = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body));
+    const second = JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit).body));
+    expect(first.contents[0].parts[1].inlineData.mimeType).toBe("audio/ogg");
+    expect(JSON.stringify(second)).not.toContain("+998901234567");
+    expect(JSON.stringify(second)).not.toContain("inlineData");
+    expect(second.contents[0].parts[0].text).toContain("[PHONE_1]");
+    expect(second.systemInstruction.parts[0].text).toContain("Asia/Tashkent");
+    expect(second.systemInstruction.parts[0].text).toContain("Plomba");
+    expect(JSON.stringify(first)).not.toContain("gemini-secret-key");
+    expect(JSON.stringify(second)).not.toContain("gemini-secret-key");
+  });
+
+  it("masks doctor text before the command parse request", async () => {
+    const fetchMock = vi.fn(async (_input: string, _init?: RequestInit) =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      language: "uz",
+                      transcript: "[PHONE_1] ga yozing",
+                      intent: "patient_search",
+                      missing: [],
+                      args: { phone: "[PHONE_1]" },
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    const parsed = await parseDoctorCommandWithGemini({
+      text: "+998901234567 raqamli bemorni top",
+      clinic: {
+        clinicName: "Nur Dental",
+        now: new Date("2026-12-25T06:00:00.000Z"),
+        services: [],
+      },
+      fetchFn: fetchMock as unknown as typeof fetch,
+      apiKey: "gemini-secret-key",
+      model: "gemini-test",
+    });
+    const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body));
+    expect(JSON.stringify(body)).not.toContain("+998901234567");
+    expect(body.contents[0].parts[0].text).toContain("[PHONE_1]");
+    expect(parsed.args.phone).toBe("+998901234567");
   });
 });
 

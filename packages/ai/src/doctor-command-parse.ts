@@ -5,7 +5,7 @@ import {
 import { DEFAULT_GEMINI_MODEL } from "./provider.js";
 import { formatClinicClock } from "./prompt.js";
 import { detectDoctorLanguage } from "./doctor-command-copy.js";
-import { maskPii } from "./mask.js";
+import { maskPii, unmaskPii } from "./mask.js";
 
 const GEMINI_ERROR_SUMMARY_MAX = 180;
 
@@ -103,6 +103,69 @@ export function buildDoctorCommandSystemPrompt(clinic: DoctorCommandClinicContex
   ].join("\n");
 }
 
+async function geminiGenerate(params: {
+  fetchFn: typeof fetch;
+  apiKey: string;
+  model: string;
+  system: string;
+  parts: Array<Record<string, unknown>>;
+  json: boolean;
+}): Promise<string> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(params.model)}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+  const response = await params.fetchFn(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: params.system }] },
+      contents: [{ role: "user", parts: params.parts }],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 1024,
+        ...(params.json ? { responseMimeType: "application/json" } : {}),
+      },
+    }),
+  });
+  if (!response.ok) {
+    let summary = "";
+    try {
+      summary = sanitizeGeminiErrorText(await response.text(), params.apiKey);
+    } catch {
+      summary = "";
+    }
+    throw new Error(
+      summary ? `Gemini API error ${response.status}: ${summary}` : `Gemini API error ${response.status}`,
+    );
+  }
+  const data = (await response.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+  };
+  return (data.candidates?.[0]?.content?.parts ?? [])
+    .filter((part) => part.thought !== true)
+    .map((part) => part.text)
+    .filter((value): value is string => Boolean(value))
+    .join("\n")
+    .trim();
+}
+
+function unmaskDoctorParse(
+  parsed: DoctorCommandParse,
+  tokens: Record<string, string>,
+): DoctorCommandParse {
+  const args = { ...parsed.args };
+  for (const key of ["patientName", "phone", "serviceName", "notes", "query", "clinicalNote"] as const) {
+    const value = args[key];
+    if (typeof value === "string") {
+      args[key] = unmaskPii(value, tokens) as never;
+    }
+  }
+  return {
+    ...parsed,
+    transcript: unmaskPii(parsed.transcript, tokens),
+    ...(parsed.reply ? { reply: unmaskPii(parsed.reply, tokens) } : {}),
+    args,
+  };
+}
+
 export async function parseDoctorCommandWithGemini(
   input: DoctorCommandParseInput,
 ): Promise<DoctorCommandParse> {
@@ -112,68 +175,47 @@ export async function parseDoctorCommandWithGemini(
   }
   const model = input.model?.trim() || process.env["GEMINI_MODEL"]?.trim() || DEFAULT_GEMINI_MODEL;
   const fetchFn = input.fetchFn ?? fetch;
-  const userText = input.text?.trim() ?? "";
-  const parts: Array<Record<string, unknown>> = [
-    {
-      text: userText
-        ? `Shifokor matni:\n${userText}`
-        : "Shifokor ovozli xabar yubordi. Avval transkripsiya qiling, keyin intentni JSON qilib qaytaring.",
-    },
-  ];
+  let userText = input.text?.trim() ?? "";
   if (input.audio) {
-    parts.push({
-      inlineData: {
-        mimeType: input.audio.mimeType || "audio/ogg",
-        data: bytesToBase64(input.audio.bytes),
-      },
+    userText = await geminiGenerate({
+      fetchFn,
+      apiKey,
+      model,
+      system: "Ovozni so'zma-so'z transkripsiya qiling. Faqat transkriptni qaytaring.",
+      parts: [
+        { text: "Shifokor ovozli xabar yubordi." },
+        {
+          inlineData: {
+            mimeType: input.audio.mimeType || "audio/ogg",
+            data: bytesToBase64(input.audio.bytes),
+          },
+        },
+      ],
+      json: false,
     });
+    if (!userText) throw new Error("Gemini audio transcript was empty");
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const response = await fetchFn(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: buildDoctorCommandSystemPrompt(input.clinic) }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 1024,
-        responseMimeType: "application/json",
-      },
-    }),
+  const masked = maskPii(userText);
+  const text = await geminiGenerate({
+    fetchFn,
+    apiKey,
+    model,
+    system: buildDoctorCommandSystemPrompt(input.clinic),
+    parts: [{ text: `Shifokor matni:\n${masked.masked}` }],
+    json: true,
   });
-
-  if (!response.ok) {
-    let summary = "";
-    try {
-      summary = sanitizeGeminiErrorText(await response.text(), apiKey);
-    } catch {
-      summary = "";
-    }
-    throw new Error(summary ? `Gemini API error ${response.status}: ${summary}` : `Gemini API error ${response.status}`);
-  }
-
-  const data = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
-  };
-  const text = (data.candidates?.[0]?.content?.parts ?? [])
-    .filter((part) => part.thought !== true)
-    .map((part) => part.text)
-    .filter((value): value is string => Boolean(value))
-    .join("\n");
   const json = extractJsonObject(text);
   const parsed = doctorCommandParseSchema.safeParse(json);
   if (!parsed.success) {
     throw new Error("Gemini command JSON was invalid");
   }
-  const language =
-    parsed.data.language ||
-    detectDoctorLanguage(parsed.data.transcript || userText);
+  const restored = unmaskDoctorParse(parsed.data, masked.tokens);
+  const language = restored.language || detectDoctorLanguage(restored.transcript || userText);
   return {
-    ...parsed.data,
+    ...restored,
     language,
-    transcript: parsed.data.transcript || userText,
+    transcript: restored.transcript || userText,
   };
 }
 
