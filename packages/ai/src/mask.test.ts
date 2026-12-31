@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MockAiProvider,
   PatternPiiMasker,
@@ -33,6 +33,22 @@ describe("PII masking", () => {
     expect(unmaskPii(masked, tokens)).toContain("+998901112233");
     expect(new PatternPiiMasker().mask("patient@example.com").masked).toContain("[EMAIL_1]");
   });
+
+  it("masks spaced, dashed, and parenthesized Uzbek phone numbers", () => {
+    const samples = [
+      "90 123 45 67",
+      "+998 90 123-45-67",
+      "(90) 1234567",
+      "998 90 123 45 67",
+      "90-123-45-67",
+    ];
+    for (const sample of samples) {
+      const { masked, tokens } = maskPii(`Raqamim ${sample}`);
+      expect(masked, sample).toContain("[PHONE_");
+      expect(masked, sample).not.toContain("123");
+      expect(unmaskPii(masked, tokens)).toContain(sample);
+    }
+  });
 });
 
 describe("emergency 103 detector", () => {
@@ -63,8 +79,17 @@ describe("tool parsing + mock provider", () => {
     expect(result.toolCalls?.[0]?.name).toBe("check_available_slots");
   });
 
-  it("falls back to mock when GEMINI_API_KEY is absent", () => {
+  it("falls back to mock when GEMINI_API_KEY is absent outside production", () => {
     expect(createAiProviderFromEnv({}).provider).toBe("mock");
+    expect(createAiProviderFromEnv({ NODE_ENV: "development" }).provider).toBe("mock");
+  });
+
+  it("fails closed in production when GEMINI_API_KEY is absent", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(createAiProviderFromEnv({ NODE_ENV: "production" }).provider).toBe("unconfigured");
+    expect(JSON.stringify(error.mock.calls)).toContain("gemini_api_key_missing");
+    expect(JSON.stringify(error.mock.calls)).not.toMatch(/AIza|secret/i);
+    error.mockRestore();
   });
 });
 

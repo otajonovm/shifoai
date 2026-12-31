@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { Alert, Button, Field, Input } from "@shifoai/ui";
@@ -138,6 +139,10 @@ export default function LoginPage() {
             {submitting ? "Kirilmoqda…" : "Kirish"}
           </Button>
         </form>
+        <p className="shifo-login-footer">
+          Pilot sinovi.{" "}
+          <Link href="/privacy">Maxfiylik va pilot shartlari</Link>
+        </p>
       </div>
     </div>
   );

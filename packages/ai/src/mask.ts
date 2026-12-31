@@ -6,6 +6,9 @@ export interface PiiMaskResult {
 
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const PHONE_E164 = /\+[1-9]\d{7,14}\b/g;
+/** Spaced, dashed, or parenthesized Uzbekistan numbers, with or without +998. */
+const UZ_PHONE_FORMATTED =
+  /(?<!\d)(?:\+?998[\s\-.]*)?(?:\(?\s*(?:90|91|93|94|95|97|98|99|33|88)\s*\)?[\s\-.]*)\d{3}[\s\-.]*\d{2}[\s\-.]*\d{2}(?!\d)/g;
 const UZ_PHONE_LOCAL = /(?<!\d)(?:90|91|93|94|95|97|98|99|33|88)\d{7}(?!\d)/g;
 const PASSPORT_UZ = /\b[A-Z]{2}\d{7}\b/gi;
 const CARD = /\b(?:\d[ -]*?){13,19}\b/g;
@@ -36,6 +39,7 @@ export function maskPii(text: string, knownNames: readonly string[] = []): PiiMa
 
   replaceAll(EMAIL, "EMAIL");
   replaceAll(PHONE_E164, "PHONE");
+  replaceAll(UZ_PHONE_FORMATTED, "PHONE");
   replaceAll(UZ_PHONE_LOCAL, "PHONE");
   replaceAll(PASSPORT_UZ, "PASSPORT");
   replaceAll(CARD, "CARD");

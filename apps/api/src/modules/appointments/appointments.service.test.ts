@@ -17,4 +17,5 @@ it("parses appointment create payload", () => {
     startAt: "2026-12-15T04:00:00.000Z",
   });
   expect(created.source).toBe("manual");
+  expect(created.allowPast).toBeUndefined();
 });

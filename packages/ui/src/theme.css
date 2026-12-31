@@ -1320,6 +1320,51 @@ textarea {
   color: var(--muted-foreground);
 }
 
+.shifo-login-footer {
+  margin: 20px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.shifo-login-footer a {
+  color: var(--primary);
+}
+
+.shifo-privacy-card {
+  width: min(640px, 100%);
+  background: var(--background);
+}
+
+.shifo-privacy-kicker {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.shifo-privacy-card h1 {
+  margin: 0 0 12px;
+  color: var(--primary);
+}
+
+.shifo-privacy-card h2 {
+  margin: 20px 0 8px;
+  font-size: 1.05rem;
+}
+
+.shifo-privacy-card p,
+.shifo-privacy-card li {
+  color: var(--foreground);
+  line-height: 1.5;
+}
+
+.shifo-bubble-failed {
+  font-size: 0.75rem;
+  color: var(--destructive);
+  font-weight: 600;
+}
+
 .shifo-shell-miniapp {
   max-width: 32rem;
   margin: 0 auto;

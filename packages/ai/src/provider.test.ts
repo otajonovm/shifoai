@@ -20,6 +20,7 @@ function stubFetch(response: Response): ReturnType<typeof vi.fn> {
 
 describe("GeminiAiProvider", () => {
   it("defaults to gemini-3.5-flash-lite and still honors GEMINI_MODEL", () => {
+    expect(createAiProviderFromEnv({ NODE_ENV: "production" }).provider).toBe("unconfigured");
     expect(DEFAULT_GEMINI_MODEL).toBe("gemini-3.5-flash-lite");
     expect(createAiProviderFromEnv({ GEMINI_API_KEY: API_KEY }).model).toBe(
       "gemini-3.5-flash-lite",

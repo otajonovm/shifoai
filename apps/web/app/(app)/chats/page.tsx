@@ -363,6 +363,9 @@ export default function ChatsPage() {
                       {senderLabel(message.senderType)} · {formatTime(message.createdAt)}
                     </span>
                     <p>{message.body}</p>
+                    {message.deliveryStatus === "failed" ? (
+                      <span className="shifo-bubble-failed">Yuborilmadi</span>
+                    ) : null}
                   </li>
                 ))}
               </ul>

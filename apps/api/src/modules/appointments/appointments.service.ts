@@ -23,12 +23,30 @@ import {
 } from "@shifoai/schemas";
 import { PRISMA } from "../../common/prisma.module.js";
 import {
+  isPastStart,
+  parseAppointmentStart,
+  SLOT_IN_PAST,
+  SLOT_IN_PAST_MESSAGE,
+  SLOT_UNAVAILABLE,
+  SLOT_UNAVAILABLE_MESSAGE,
+  slotMatchesAvailable,
+} from "./booking-rules.js";
+import {
   addMinutesIso,
   generateSlots,
   tashkentDateTime,
   tashkentYmd,
   type BusyInterval,
+  type WorkingHoursInput,
 } from "./slots.js";
+
+export type AppointmentActorType = "doctor" | "ai";
+
+export type AppointmentCreateOptions = {
+  actorType?: AppointmentActorType;
+  enforceAvailableSlot?: boolean;
+  now?: Date;
+};
 
 type AppointmentRow = {
   id: string;
@@ -179,65 +197,84 @@ export class AppointmentsService {
     clinicId: string,
     query: AvailableSlotsQuery,
   ): Promise<AvailableSlotsResponse> {
-    return withClinic(this.prisma, clinicId, async (tx) => {
-      const [service, clinic, hours, appointments] = await Promise.all([
-        tx.service.findFirst({ where: { id: query.serviceId, clinicId, isActive: true } }),
-        tx.clinic.findFirst({ where: { id: clinicId } }),
-        tx.workingHours.findMany({ where: { clinicId } }),
-        tx.appointment.findMany({
-          where: {
-            clinicId,
-            status: { in: [...ACTIVE_STATUSES] },
-            startsAt: {
-              gte: tashkentDateTime(query.date, "00:00"),
-              lt: tashkentDateTime(query.date, "23:59"),
-            },
+    return withClinic(this.prisma, clinicId, (tx) => this.computeSlots(tx, clinicId, query));
+  }
+
+  private mapWorkingHours(
+    hours: Array<{
+      weekday: number;
+      isOpen: boolean;
+      startTime: string | null;
+      endTime: string | null;
+      breaks: unknown;
+    }>,
+  ): WorkingHoursInput[] {
+    return hours.map((h) => ({
+      weekday: h.weekday,
+      isOpen: h.isOpen,
+      startTime: h.startTime,
+      endTime: h.endTime,
+      breaks: (Array.isArray(h.breaks) ? h.breaks : []) as Array<{
+        start: string;
+        end: string;
+      }>,
+    }));
+  }
+
+  private async computeSlots(
+    tx: ClinicTransaction,
+    clinicId: string,
+    query: AvailableSlotsQuery,
+    now = new Date(),
+  ): Promise<AvailableSlotsResponse> {
+    const [service, clinic, hours, appointments] = await Promise.all([
+      tx.service.findFirst({ where: { id: query.serviceId, clinicId, isActive: true } }),
+      tx.clinic.findFirst({ where: { id: clinicId } }),
+      tx.workingHours.findMany({ where: { clinicId } }),
+      tx.appointment.findMany({
+        where: {
+          clinicId,
+          status: { in: [...ACTIVE_STATUSES] },
+          startsAt: {
+            gte: tashkentDateTime(query.date, "00:00"),
+            lt: tashkentDateTime(query.date, "23:59"),
           },
-        }),
-      ]);
-      if (!service || !clinic) throw new NotFoundException();
+        },
+      }),
+    ]);
+    if (!service || !clinic) throw new NotFoundException();
 
-      const bufferMinutes = clinic.slotBufferMinutes;
-      const busy: BusyInterval[] = appointments.map((row) => {
-        const startMs = row.startsAt.getTime();
-        const endBase = row.endsAt?.getTime() ?? startMs + service.durationMinutes * 60_000;
-        const endMs = endBase + (row.bufferMinutes || bufferMinutes) * 60_000;
-        return { startMs, endMs };
-      });
-
-      const workingHours = hours.map((h) => ({
-        weekday: h.weekday,
-        isOpen: h.isOpen,
-        startTime: h.startTime,
-        endTime: h.endTime,
-        breaks: (Array.isArray(h.breaks) ? h.breaks : []) as Array<{
-          start: string;
-          end: string;
-        }>,
-      }));
-
-      const slots = generateSlots({
-        dateYmd: query.date,
-        durationMinutes: service.durationMinutes,
-        bufferMinutes,
-        workingHours,
-        busy,
-      });
-
-      return {
-        date: query.date,
-        serviceId: service.id,
-        durationMinutes: service.durationMinutes,
-        bufferMinutes,
-        slots,
-      };
+    const bufferMinutes = clinic.slotBufferMinutes;
+    const busy: BusyInterval[] = appointments.map((row) => {
+      const startMs = row.startsAt.getTime();
+      const endBase = row.endsAt?.getTime() ?? startMs + service.durationMinutes * 60_000;
+      const endMs = endBase + (row.bufferMinutes || bufferMinutes) * 60_000;
+      return { startMs, endMs };
     });
+
+    const slots = generateSlots({
+      dateYmd: query.date,
+      durationMinutes: service.durationMinutes,
+      bufferMinutes,
+      workingHours: this.mapWorkingHours(hours),
+      busy,
+      now,
+    });
+
+    return {
+      date: query.date,
+      serviceId: service.id,
+      durationMinutes: service.durationMinutes,
+      bufferMinutes,
+      slots,
+    };
   }
 
   create(
     clinicId: string,
     actorId: string,
     input: AppointmentCreate,
+    options: AppointmentCreateOptions = {},
   ): Promise<Appointment> {
     return withClinic(this.prisma, clinicId, async (tx) => {
       const [patient, service, clinic] = await Promise.all([
@@ -249,7 +286,43 @@ export class AppointmentsService {
       ]);
       if (!patient || !service || !clinic) throw new NotFoundException();
 
-      const startsAt = new Date(input.startAt);
+      let startsAt: Date;
+      try {
+        startsAt = parseAppointmentStart(input.startAt);
+      } catch {
+        throw new BadRequestException({
+          code: "INVALID_START",
+          message: "Qabul vaqti noto'g'ri.",
+        });
+      }
+      const now = options.now ?? new Date();
+      const actorType = options.actorType ?? "doctor";
+      const enforceAvailableSlot = options.enforceAvailableSlot ?? actorType === "ai";
+      const allowPast = actorType === "doctor" && input.allowPast === true;
+
+      if (isPastStart(startsAt, now) && !allowPast) {
+        throw new BadRequestException({
+          code: SLOT_IN_PAST,
+          message: SLOT_IN_PAST_MESSAGE,
+        });
+      }
+
+      if (enforceAvailableSlot) {
+        const available = await this.computeSlots(
+          tx,
+          clinicId,
+          { date: tashkentYmd(startsAt), serviceId: service.id },
+          now,
+        );
+        if (!slotMatchesAvailable(startsAt, available.slots)) {
+          throw new BadRequestException({
+            code: SLOT_UNAVAILABLE,
+            message: SLOT_UNAVAILABLE_MESSAGE,
+            slots: available.slots.slice(0, 8),
+          });
+        }
+      }
+
       const endsAt = new Date(startsAt.getTime() + service.durationMinutes * 60_000);
       const bufferMinutes = clinic.slotBufferMinutes;
       await assertNoOverlap(tx, clinicId, startsAt, endsAt, bufferMinutes);
@@ -275,7 +348,7 @@ export class AppointmentsService {
       await tx.auditLog.create({
         data: {
           clinicId,
-          actorType: "doctor",
+          actorType,
           actorId,
           action: "appointment.create",
           entityType: "appointment",
@@ -378,10 +451,14 @@ export class AppointmentsService {
     actorId: string,
     id: string,
     input: AppointmentStatusUpdate,
+    options: { actorType?: AppointmentActorType; patientId?: string } = {},
   ): Promise<Appointment> {
     return withClinic(this.prisma, clinicId, async (tx) => {
       const existing = await tx.appointment.findFirst({ where: { id, clinicId } });
       if (!existing) throw new NotFoundException();
+      if (options.patientId && existing.patientId !== options.patientId) {
+        throw new NotFoundException();
+      }
       const dbStatus = uiStatusToDb(input.status);
       const row = await tx.appointment.update({
         where: { id },
@@ -400,7 +477,7 @@ export class AppointmentsService {
       await tx.auditLog.create({
         data: {
           clinicId,
-          actorType: "doctor",
+          actorType: options.actorType ?? "doctor",
           actorId,
           action: "appointment.status",
           entityType: "appointment",

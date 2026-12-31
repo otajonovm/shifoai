@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -48,11 +49,11 @@ import { PRISMA } from "../../common/prisma.module.js";
 import { AiService } from "../ai/ai.service.js";
 import { AiStyleService } from "../ai-style/ai-style.service.js";
 import { AppointmentsService } from "../appointments/appointments.service.js";
+import { bookingSourceForChannel } from "../appointments/booking-rules.js";
+import { within24h } from "./messaging-window.js";
 import { ChannelsService } from "../channels/channels.service.js";
 import { InstagramChannelService } from "../channels/instagram.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
-
-const WINDOW_MS = 24 * 60 * 60 * 1000;
 
 function recallResponseKind(text: string): "positive" | "negative" | "unclear" {
   const positive = /(^|[^\p{L}\p{N}])(ha|haqa|tasdiq|yozil|band|kelaman|roziman|да|подтверждаю|подтверд)(?=$|[^\p{L}\p{N}])/u;
@@ -85,11 +86,6 @@ type ConversationRow = {
     createdAt: Date;
   }>;
 };
-
-function within24h(lastPatientMessageAt: Date | null, now = new Date()): boolean {
-  if (!lastPatientMessageAt) return false;
-  return now.getTime() - lastPatientMessageAt.getTime() <= WINDOW_MS;
-}
 
 function emergencyFromMessages(
   messages: Array<{ metadata: unknown }> | undefined,
@@ -132,6 +128,7 @@ function mapMessage(row: {
   body: string | null;
   externalMessageId: string | null;
   metadata: unknown;
+  deliveryStatus?: "pending" | "sent" | "failed";
   createdAt: Date;
 }): MessageItem {
   return {
@@ -142,8 +139,14 @@ function mapMessage(row: {
     body: row.body,
     externalMessageId: row.externalMessageId,
     metadata: (row.metadata as Record<string, unknown>) ?? {},
+    deliveryStatus: row.deliveryStatus ?? "sent",
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+function sanitizeChannelError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : "send_failed";
+  return raw.replace(/[A-Za-z0-9_\-]{16,}/g, "[redacted]").slice(0, 120);
 }
 
 function unmaskToolCall(call: AiToolCall, tokens: Record<string, string>): AiToolCall {
@@ -308,8 +311,12 @@ export class ConversationsService {
           senderType: "doctor",
           body: input.body,
           metadata: { actorId },
+          deliveryStatus: conversation.channel === "demo" ? "sent" : "pending",
         },
       });
+      let deliveryStatus: "pending" | "sent" | "failed" =
+        conversation.channel === "demo" ? "sent" : "pending";
+      let externalMessageId = message.externalMessageId;
 
       await tx.conversation.update({
         where: { id },
@@ -335,11 +342,39 @@ export class ConversationsService {
           });
           await tx.message.update({
             where: { id: message.id },
-            data: { externalMessageId: sent.externalMessageId },
+            data: {
+              externalMessageId: sent.externalMessageId,
+              deliveryStatus: "sent",
+            },
           });
-        } catch {
-          // Local/dev may have no Telegram token — keep DB message.
+          deliveryStatus = "sent";
+          externalMessageId = sent.externalMessageId;
+        } catch (error) {
+          this.logger.warn(
+            JSON.stringify({
+              event: "telegram_doctor_reply_send_failed",
+              clinicId,
+              errorMessage: sanitizeChannelError(error),
+            }),
+          );
+          await tx.message.update({
+            where: { id: message.id },
+            data: { deliveryStatus: "failed" },
+          });
+          deliveryStatus = "failed";
         }
+      } else if (conversation.channel === "telegram_business") {
+        this.logger.warn(
+          JSON.stringify({
+            event: "telegram_doctor_reply_window_closed",
+            clinicId,
+          }),
+        );
+        await tx.message.update({
+          where: { id: message.id },
+          data: { deliveryStatus: "failed" },
+        });
+        deliveryStatus = "failed";
       }
 
       if (
@@ -356,8 +391,13 @@ export class ConversationsService {
           if (sent) {
             await tx.message.update({
               where: { id: message.id },
-              data: { externalMessageId: sent.externalMessageId },
+              data: {
+                externalMessageId: sent.externalMessageId,
+                deliveryStatus: "sent",
+              },
             });
+            deliveryStatus = "sent";
+            externalMessageId = sent.externalMessageId;
           } else {
             this.logger.warn(
               JSON.stringify({
@@ -365,6 +405,11 @@ export class ConversationsService {
                 clinicId,
               }),
             );
+            await tx.message.update({
+              where: { id: message.id },
+              data: { deliveryStatus: "failed" },
+            });
+            deliveryStatus = "failed";
           }
         } catch (error) {
           this.logger.warn(
@@ -374,7 +419,24 @@ export class ConversationsService {
               errorMessage: sanitizeInstagramLogMessage(error),
             }),
           );
+          await tx.message.update({
+            where: { id: message.id },
+            data: { deliveryStatus: "failed" },
+          });
+          deliveryStatus = "failed";
         }
+      } else if (conversation.channel === "instagram") {
+        this.logger.warn(
+          JSON.stringify({
+            event: "instagram_doctor_reply_window_closed",
+            clinicId,
+          }),
+        );
+        await tx.message.update({
+          where: { id: message.id },
+          data: { deliveryStatus: "failed" },
+        });
+        deliveryStatus = "failed";
       }
 
       await tx.auditLog.create({
@@ -389,7 +451,12 @@ export class ConversationsService {
         },
       });
 
-      return mapMessage({ ...message, conversationId: id, externalMessageId: message.externalMessageId });
+      return mapMessage({
+        ...message,
+        conversationId: id,
+        externalMessageId,
+        deliveryStatus,
+      });
     }).then((saved) => {
       this.style?.scheduleLiveRefresh(clinicId);
       return saved;
@@ -1024,6 +1091,7 @@ export class ConversationsService {
         conversation,
         emergency,
         now,
+        lastPatientMessageAt: now,
         clinicName: (await tx.clinic.findFirst({ where: { id: params.clinicId } }))?.name ?? "Klinika",
         doctorName:
           (await tx.clinic.findFirst({ where: { id: params.clinicId } }))?.doctorName ?? "Shifokor",
@@ -1200,7 +1268,7 @@ export class ConversationsService {
         address: context.clinic.address,
         timezone: context.clinic.timezone || "Asia/Tashkent",
         now: saved.now,
-        within24h: within24h(saved.now, saved.now),
+        within24h: within24h(saved.lastPatientMessageAt, saved.now),
         services: context.services.map((service) => ({
           id: service.id,
           name: service.name,
@@ -1275,6 +1343,7 @@ export class ConversationsService {
       completionTokens,
     });
 
+    let outboundMessageId: string | null = null;
     await withClinic(this.prisma, params.clinicId, async (tx) => {
       await tx.aiRun.create({
         data: {
@@ -1295,9 +1364,16 @@ export class ConversationsService {
           costUzs: 0,
         },
       });
-      await this.persistAiReply(tx, params.clinicId, saved.conversation.id, replyText, {
-        toolCalls: toolCalls.map((c) => c.name),
-      });
+      outboundMessageId = await this.persistAiReply(
+        tx,
+        params.clinicId,
+        saved.conversation.id,
+        replyText,
+        {
+          toolCalls: toolCalls.map((c) => c.name),
+        },
+        params.channel === "demo" ? "sent" : "pending",
+      );
       await tx.conversation.update({
         where: { id: saved.conversation.id },
         data: {
@@ -1334,52 +1410,106 @@ export class ConversationsService {
       });
     }
 
-    if (
-      params.channel === "telegram_business" &&
-      saved.conversation.externalChatId &&
-      within24h(saved.now, saved.now)
-    ) {
-      try {
-        await this.channel.sendText({
-          chatId: saved.conversation.externalChatId,
-          text: replyText,
-          businessConnectionId:
-            params.businessConnectionId ?? saved.conversation.externalBusinessConnectionId,
-        });
-      } catch {
-        // ignore outbound failures in local/dev
+    const windowOpen = within24h(saved.lastPatientMessageAt, saved.now);
+
+    if (params.channel === "telegram_business" && saved.conversation.externalChatId) {
+      if (!windowOpen) {
+        this.logger.warn(
+          JSON.stringify({
+            event: "telegram_ai_reply_window_closed",
+            clinicId: params.clinicId,
+          }),
+        );
+        await this.markOutboundDelivery(params.clinicId, outboundMessageId, "failed");
+      } else {
+        try {
+          const sent = await this.channel.sendText({
+            chatId: saved.conversation.externalChatId,
+            text: replyText,
+            businessConnectionId:
+              params.businessConnectionId ?? saved.conversation.externalBusinessConnectionId,
+          });
+          await this.markOutboundDelivery(
+            params.clinicId,
+            outboundMessageId,
+            "sent",
+            sent.externalMessageId,
+          );
+        } catch (error) {
+          this.logger.warn(
+            JSON.stringify({
+              event: "telegram_ai_reply_send_failed",
+              clinicId: params.clinicId,
+              errorMessage: sanitizeChannelError(error),
+            }),
+          );
+          await this.markOutboundDelivery(params.clinicId, outboundMessageId, "failed");
+        }
       }
     }
 
-    if (
-      params.channel === "instagram" &&
-      saved.conversation.externalChatId &&
-      within24h(saved.now, saved.now)
-    ) {
-      try {
-        const sent = await this.instagram?.sendText(
-          params.clinicId,
-          saved.conversation.externalChatId,
-          replyText,
-        );
-        if (!sent) {
-          this.logger.warn(
-            JSON.stringify({
-              event: "instagram_ai_reply_send_skipped",
-              clinicId: params.clinicId,
-            }),
-          );
-        }
-      } catch (error) {
-        this.logger.error(
+    if (params.channel === "instagram" && saved.conversation.externalChatId) {
+      if (!windowOpen) {
+        this.logger.warn(
           JSON.stringify({
-            event: "instagram_ai_reply_send_failed",
+            event: "instagram_ai_reply_window_closed",
             clinicId: params.clinicId,
-            errorMessage: sanitizeInstagramLogMessage(error),
           }),
         );
+        await this.markOutboundDelivery(params.clinicId, outboundMessageId, "failed");
+      } else {
+        try {
+          const sent = await this.instagram?.sendText(
+            params.clinicId,
+            saved.conversation.externalChatId,
+            replyText,
+          );
+          if (!sent) {
+            this.logger.warn(
+              JSON.stringify({
+                event: "instagram_ai_reply_send_skipped",
+                clinicId: params.clinicId,
+              }),
+            );
+            await this.markOutboundDelivery(params.clinicId, outboundMessageId, "failed");
+          } else {
+            await this.markOutboundDelivery(
+              params.clinicId,
+              outboundMessageId,
+              "sent",
+              sent.externalMessageId,
+            );
+          }
+        } catch (error) {
+          this.logger.error(
+            JSON.stringify({
+              event: "instagram_ai_reply_send_failed",
+              clinicId: params.clinicId,
+              errorMessage: sanitizeInstagramLogMessage(error),
+            }),
+          );
+          await this.markOutboundDelivery(params.clinicId, outboundMessageId, "failed");
+        }
       }
     }
+  }
+
+  private async markOutboundDelivery(
+    clinicId: string,
+    messageId: string | null,
+    deliveryStatus: "sent" | "failed",
+    externalMessageId?: string,
+  ): Promise<void> {
+    if (!messageId) return;
+    await withClinic(this.prisma, clinicId, async (tx) => {
+      await tx.message.update({
+        where: { id: messageId },
+        data: {
+          deliveryStatus,
+          ...(externalMessageId ? { externalMessageId } : {}),
+        },
+      });
+    });
   }
 
   private async persistAiReply(
@@ -1388,9 +1518,10 @@ export class ConversationsService {
     conversationId: string,
     body: string,
     metadata: Record<string, string | boolean | string[] | number | null>,
-  ): Promise<void> {
+    deliveryStatus: "pending" | "sent" | "failed" = "sent",
+  ): Promise<string | null> {
     const now = new Date();
-    await tx.message.create({
+    const row = await tx.message.create({
       data: {
         clinicId,
         conversationId,
@@ -1398,12 +1529,14 @@ export class ConversationsService {
         senderType: "ai",
         body,
         metadata,
+        deliveryStatus,
       },
     });
     await tx.conversation.update({
       where: { id: conversationId },
       data: { lastMessageAt: now },
     });
+    return row.id ?? null;
   }
 
   private async executeTool(
@@ -1526,14 +1659,27 @@ export class ConversationsService {
               }),
             );
 
+      const conversation = await withClinic(this.prisma, clinicId, (tx) =>
+        tx.conversation.findFirst({
+          where: { id: conversationId, clinicId },
+          select: { channel: true },
+        }),
+      );
+      const source = bookingSourceForChannel(conversation?.channel ?? "telegram_business");
+
       try {
-        const appt = await this.appointments.create(clinicId, "ai", {
-          patientId: patient.id,
-          serviceId,
-          startAt: startsAt,
-          notes: "AI (Telegram/Instagram/demo) orqali yozildi",
-          source: "telegram_business",
-        });
+        const appt = await this.appointments.create(
+          clinicId,
+          "ai",
+          {
+            patientId: patient.id,
+            serviceId,
+            startAt: startsAt,
+            notes: "AI (Telegram/Instagram/demo) orqali yozildi",
+            source,
+          },
+          { actorType: "ai", enforceAvailableSlot: true },
+        );
         await withClinic(this.prisma, clinicId, (tx) =>
           tx.conversation.update({
             where: { id: conversationId },
@@ -1559,6 +1705,23 @@ export class ConversationsService {
         if (error instanceof ConflictException) {
           return { response: { ok: false, error: "SLOT_CONFLICT" } };
         }
+        if (error instanceof BadRequestException) {
+          const body = error.getResponse();
+          const payload =
+            typeof body === "object" && body !== null
+              ? (body as { code?: string; message?: string; slots?: unknown })
+              : { message: String(body) };
+          return {
+            response: {
+              ok: false,
+              error: payload.code ?? "SLOT_UNAVAILABLE",
+              message:
+                payload.message ??
+                "Bu vaqt bo'sh emas. Iltimos, check_available_slots orqali bo'sh vaqtlarni qayta oling.",
+              slots: Array.isArray(payload.slots) ? payload.slots : [],
+            },
+          };
+        }
         throw error;
       }
     }
@@ -1567,14 +1730,41 @@ export class ConversationsService {
       const appointmentId = String(call.arguments["appointmentId"] ?? "");
       const reason = String(call.arguments["reason"] ?? "AI bekor qildi");
       if (!appointmentId) return { response: { ok: false, error: "appointmentId is required" } };
+      const conversation = await withClinic(this.prisma, clinicId, (tx) =>
+        tx.conversation.findFirst({
+          where: { id: conversationId, clinicId },
+          select: { patientId: true },
+        }),
+      );
+      if (!conversation?.patientId) {
+        return {
+          response: {
+            ok: false,
+            error: "CANCEL_NOT_OWNED",
+            message: "Faqat shu suhbatdagi bemorning qabulini bekor qilish mumkin.",
+          },
+        };
+      }
       try {
-        await this.appointments.updateStatus(clinicId, "ai", appointmentId, {
-          status: "bekor",
-          cancelledReason: reason,
-        });
+        await this.appointments.updateStatus(
+          clinicId,
+          "ai",
+          appointmentId,
+          {
+            status: "bekor",
+            cancelledReason: reason,
+          },
+          { actorType: "ai", patientId: conversation.patientId },
+        );
         return { response: { ok: true, appointmentId } };
       } catch {
-        return { response: { ok: false, error: "appointment was not cancelled" } };
+        return {
+          response: {
+            ok: false,
+            error: "CANCEL_NOT_OWNED",
+            message: "Faqat shu suhbatdagi bemorning qabulini bekor qilish mumkin.",
+          },
+        };
       }
     }
 

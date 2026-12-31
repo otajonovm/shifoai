@@ -10,6 +10,7 @@ import {
 import {
   createAdminPrisma,
   createClinic,
+  createClinicsFromFile,
   linkTelegram,
   listClinics,
   setLimits,
@@ -22,8 +23,9 @@ config({ path: resolve(process.cwd(), "../../.env") });
 const USAGE = `ShifoAI admin CLI (pilot ops)
 
 Usage:
-  pnpm admin create-clinic --slug <slug> --name "<Clinic Name>" --owner-email <email> \\
-    [--owner-name "<Dr. Name>"] [--phone "<+998...>"] [--password-env <ENV_VAR>]
+  pnpm admin create-clinic --slug <slug> --name "<Clinic Name>" \\
+    [--owner-email <email>] [--owner-name "<Dr. Name>"] [--phone "<+998...>"] [--password-env <ENV_VAR>]
+  pnpm admin create-clinics --file <clinics.csv|clinics.json> --out <passwords.csv>
   pnpm admin list-clinics
   pnpm admin toggle-ai --slug <slug> --enabled true|false
   pnpm admin set-limits --slug <slug> --daily-ai-limit <number>
@@ -57,12 +59,19 @@ export async function runAdminCli(
         const result = await createClinic(prisma, {
           slug: requireString(flags, "slug"),
           name: requireString(flags, "name"),
-          ownerEmail: requireString(flags, "owner-email"),
+          ownerEmail: optionalString(flags, "owner-email"),
           ownerName: optionalString(flags, "owner-name"),
           phone: optionalString(flags, "phone"),
           passwordEnv: optionalString(flags, "password-env"),
         });
         lines = result.lines;
+        break;
+      }
+      case "create-clinics": {
+        lines = await createClinicsFromFile(prisma, {
+          file: requireString(flags, "file"),
+          out: requireString(flags, "out"),
+        });
         break;
       }
       case "list-clinics": {

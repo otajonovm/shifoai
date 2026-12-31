@@ -46,8 +46,9 @@ function createHarness(options: {
           body: data.body,
           metadata: data.metadata,
         });
-        return data;
+        return { id: "msg_ai", ...data };
       },
+      update: async () => ({}),
     },
     conversation: {
       findFirst: async () => ({
@@ -55,6 +56,7 @@ function createHarness(options: {
         clinicId: "clinic01nur",
         patient: { fullName: "Dilnoza Karimova", phoneE164: "+998901112233" },
         patientId: "pat01",
+        channel: "telegram_business",
         externalUserName: "Dilnoza Karimova",
         externalChatId: "tg_1",
         externalBusinessConnectionId: "bc_1",

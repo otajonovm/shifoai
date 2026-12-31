@@ -118,6 +118,8 @@ export function AppointmentForm({
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setError("Bu vaqt band. Boshqa slot tanlang.");
+      } else if (err instanceof ApiError && err.status === 400) {
+        setError(err.message || "Bu vaqtga yozib bo'lmaydi.");
       } else {
         setError(err instanceof ApiError ? err.message : "Saqlab bo'lmadi.");
       }

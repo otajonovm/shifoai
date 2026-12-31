@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  BadRequestException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -343,6 +344,64 @@ export class AuthService {
       expiresIn: access.expiresIn,
       user: toAuthUser(user),
     };
+  }
+
+  async changePassword(
+    userId: string,
+    clinicId: string,
+    currentPassword: string,
+    newPassword: string,
+    currentRefreshToken?: string,
+  ): Promise<{ ok: true }> {
+    if (newPassword.length < 8) {
+      throw new BadRequestException("Yangi parol kamida 8 ta belgidan iborat bo'lishi kerak.");
+    }
+    if (currentPassword === newPassword) {
+      throw new BadRequestException("Yangi parol joriy paroldan farq qilishi kerak.");
+    }
+
+    const currentFamilyId = currentRefreshToken
+      ? (
+          await this.prisma.$queryRaw<RefreshTokenRow[]>`
+            SELECT * FROM auth_lookup_refresh_token(${hashToken(currentRefreshToken)})
+          `
+        )[0]?.family_id
+      : undefined;
+
+    await withClinic(this.prisma, clinicId, async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (!user || !user.isActive) {
+        throw new UnauthorizedException();
+      }
+      const matches = await this.passwords.verify(currentPassword, user.passwordHash);
+      if (!matches) {
+        throw new UnauthorizedException("Joriy parol noto'g'ri.");
+      }
+      const passwordHash = await this.passwords.hash(newPassword);
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash },
+      });
+      await tx.refreshToken.updateMany({
+        where: {
+          userId,
+          revokedAt: null,
+          ...(currentFamilyId ? { familyId: { not: currentFamilyId } } : {}),
+        },
+        data: { revokedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          clinicId,
+          actorType: "doctor",
+          actorId: userId,
+          action: "auth.password_change",
+          entityType: "user",
+          entityId: userId,
+        },
+      });
+    });
+    return { ok: true };
   }
 
   async me(userId: string, clinicId: string): Promise<{ user: AuthUser }> {

@@ -10,12 +10,16 @@ import {
 import { parse as parseCookie } from "cookie";
 import type { Request, Response } from "express";
 import {
+  authChangePasswordRequestSchema,
+  authChangePasswordResponseSchema,
   authLoginRequestSchema,
   authLogoutResponseSchema,
   authMeResponseSchema,
   authSessionSchema,
   telegramWebAppAuthRequestSchema,
   telegramWebAppAuthResponseSchema,
+  type AuthChangePasswordRequest,
+  type AuthChangePasswordResponse,
   type AuthLoginRequest,
   type AuthLogoutResponse,
   type AuthMeResponse,
@@ -84,6 +88,25 @@ export class AuthController {
   @UseGuards(TenantGuard)
   async me(@CurrentTenant() tenant: TenantContext): Promise<AuthMeResponse> {
     return authMeResponseSchema.parse(await this.auth.me(tenant.userId, tenant.clinicId));
+  }
+
+  @Post("change-password")
+  @UseGuards(TenantGuard)
+  async changePassword(
+    @CurrentTenant() tenant: TenantContext,
+    @Body(new ZodPipe(authChangePasswordRequestSchema)) body: AuthChangePasswordRequest,
+    @Req() req: Request,
+  ): Promise<AuthChangePasswordResponse> {
+    assertAuthCsrf(req);
+    return authChangePasswordResponseSchema.parse(
+      await this.auth.changePassword(
+        tenant.userId,
+        tenant.clinicId,
+        body.currentPassword,
+        body.newPassword,
+        this.readRefreshCookie(req),
+      ),
+    );
   }
 
   @Post("telegram-webapp")

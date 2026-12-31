@@ -17,6 +17,9 @@ export type MessageDirection = z.infer<typeof messageDirectionSchema>;
 export const messageSenderTypeSchema = z.enum(["patient", "ai", "doctor", "system"]);
 export type MessageSenderType = z.infer<typeof messageSenderTypeSchema>;
 
+export const messageDeliveryStatusSchema = z.enum(["pending", "sent", "failed"]);
+export type MessageDeliveryStatus = z.infer<typeof messageDeliveryStatusSchema>;
+
 export const conversationListFilterSchema = z.enum([
   "ALL",
   "AI_ACTIVE",
@@ -54,6 +57,7 @@ export const messageItemSchema = z.strictObject({
   body: z.string().nullable(),
   externalMessageId: z.string().nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
+  deliveryStatus: messageDeliveryStatusSchema.optional().default("sent"),
   createdAt: z.string().min(1),
 });
 export type MessageItem = z.infer<typeof messageItemSchema>;
