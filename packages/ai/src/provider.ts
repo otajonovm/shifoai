@@ -385,6 +385,15 @@ export function createAiProviderFromEnv(
 ): AiProvider {
   const key = env["GEMINI_API_KEY"]?.trim();
   if (!key) {
+    if (env["NODE_ENV"] === "production") {
+      console.error(
+        JSON.stringify({
+          event: "gemini_api_key_missing",
+          nodeEnv: "production",
+        }),
+      );
+      return new UnconfiguredLlmAdapter();
+    }
     return new MockAiProvider();
   }
   return new GeminiAiProvider(key, env["GEMINI_MODEL"]?.trim() || DEFAULT_GEMINI_MODEL);

@@ -39,7 +39,7 @@ export const geminiToolDeclarations = [
   {
     name: "book_appointment",
     description:
-      "Create or link a patient and book an appointment. Call only after the patient confirmed the slot, or when their exact requested time is free. Never book a different time than the patient asked for without confirmation. Phone may be 9 local digits, 998..., or +998...; if the tool says the phone is invalid, do not retry with the same digits — politely ask the patient to double-check, for example +998 90 123 45 67.",
+      "Create or link a patient and book an appointment. Call only after the patient confirmed the slot, or when their exact requested time is free. Never book a different time than the patient asked for without confirmation. startsAt must be a free slot from check_available_slots — never a past time, a closed day, or a time outside clinic hours. If the tool returns SLOT_IN_PAST or SLOT_UNAVAILABLE, offer the returned free slots. Phone may be 9 local digits, 998..., or +998...; if the tool says the phone is invalid, do not retry with the same digits — politely ask the patient to double-check, for example +998 90 123 45 67.",
     parameters: {
       type: "object",
       properties: {
@@ -56,7 +56,8 @@ export const geminiToolDeclarations = [
   },
   {
     name: "cancel_appointment",
-    description: "Cancel an existing appointment with a reason.",
+    description:
+      "Cancel an appointment that belongs to the patient of the current conversation. Do not cancel another patient's appointment.",
     parameters: {
       type: "object",
       properties: {

@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import { z } from "zod";
+import { parsePilotClinicFile, type PilotClinicRow } from "./batch.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { createPrismaClient, type PrismaClient } from "../client.js";
 import { withClinic } from "../tenant.js";
@@ -118,7 +120,7 @@ async function writeCliAudit(
 export type CreateClinicInput = {
   slug: string;
   name: string;
-  ownerEmail: string;
+  ownerEmail?: string;
   ownerName?: string;
   phone?: string;
   passwordEnv?: string;
@@ -130,15 +132,21 @@ export async function createClinic(
 ): Promise<{
   clinicId: string;
   slug: string;
-  ownerEmail: string;
+  ownerEmail: string | null;
+  ownerPhone: string | null;
   oneTimePassword?: string;
   lines: string[];
 }> {
   const slug = slugSchema.parse(input.slug.trim().toLowerCase());
   const name = z.string().min(2).max(120).parse(input.name.trim());
-  const ownerEmail = emailSchema.parse(input.ownerEmail);
+  const ownerEmail = input.ownerEmail?.trim()
+    ? emailSchema.parse(input.ownerEmail)
+    : null;
   const ownerName = (input.ownerName?.trim() || name).slice(0, 120);
-  const phone = input.phone?.trim();
+  const phone = input.phone?.trim() || null;
+  if (!ownerEmail && !phone) {
+    throw new Error("Owner email or phone is required");
+  }
   if (phone && !PHONE_RE.test(phone)) {
     throw new Error("Invalid --phone: expected E.164 like +998901234567");
   }
@@ -148,12 +156,14 @@ export async function createClinic(
     throw new Error(`Clinic slug already exists: ${slug}`);
   }
 
-  const existingEmail = await prisma.user.findFirst({
-    where: { email: ownerEmail },
-    select: { id: true },
-  });
-  if (existingEmail) {
-    throw new Error(`Owner email already exists: ${ownerEmail}`);
+  if (ownerEmail) {
+    const existingEmail = await prisma.user.findFirst({
+      where: { email: ownerEmail },
+      select: { id: true },
+    });
+    if (existingEmail) {
+      throw new Error(`Owner email already exists: ${ownerEmail}`);
+    }
   }
 
   const { password, generated } = resolvePassword(input.passwordEnv);
@@ -184,7 +194,7 @@ export async function createClinic(
         role: "OWNER",
         fullName: ownerName,
         email: ownerEmail,
-        phoneE164: phone ?? null,
+        phoneE164: phone,
         passwordHash,
         isActive: true,
       },
@@ -228,6 +238,7 @@ export async function createClinic(
           slug,
           name,
           ownerEmail,
+          ownerPhoneSet: Boolean(phone),
           aiEnabled: true,
           dailyAiRunLimit: 500,
           timezone: "Asia/Tashkent",
@@ -238,7 +249,7 @@ export async function createClinic(
 
   const lines = [
     `Created clinic slug=${slug} id=${clinicId}`,
-    `Owner email=${ownerEmail}`,
+    ownerEmail ? `Owner email=${ownerEmail}` : `Owner phone=${phone}`,
     `AI enabled=true dailyAiRunLimit=500 timezone=Asia/Tashkent`,
   ];
   if (generated) {
@@ -254,8 +265,50 @@ export async function createClinic(
     clinicId,
     slug,
     ownerEmail,
+    ownerPhone: phone,
     oneTimePassword: generated ? password : undefined,
     lines,
+  };
+}
+
+export async function createClinicsFromFile(
+  prisma: PrismaClient,
+  input: { file: string; out: string },
+): Promise<string[]> {
+  const rows = parsePilotClinicFile(input.file);
+  const created: Array<{ slug: string; login: string; password: string }> = [];
+  const lines: string[] = [];
+
+  for (const row of rows) {
+    const result = await createClinic(prisma, clinicInputFromPilotRow(row));
+    const login = result.ownerEmail ?? result.ownerPhone ?? "";
+    if (!result.oneTimePassword) {
+      throw new Error("Batch onboarding requires generated temporary passwords");
+    }
+    created.push({ slug: result.slug, login, password: result.oneTimePassword });
+    lines.push(`Created clinic slug=${result.slug} login=${login}`);
+  }
+
+  const csvCell = (value: string): string =>
+    /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  const fileBody = [
+    "slug,login,temporaryPassword",
+    ...created.map((row) => `${csvCell(row.slug)},${csvCell(row.login)},${csvCell(row.password)}`),
+    "",
+  ].join("\n");
+  writeFileSync(input.out, fileBody, { encoding: "utf8", mode: 0o600 });
+  lines.push(`Wrote temporary passwords to ${input.out} (not printed).`);
+  lines.push(`Created ${created.length} clinic(s).`);
+  return lines;
+}
+
+function clinicInputFromPilotRow(row: PilotClinicRow): CreateClinicInput {
+  return {
+    slug: row.slug,
+    name: row.name,
+    ownerName: row.doctorName,
+    ...(row.email ? { ownerEmail: row.email } : {}),
+    ...(row.phone ? { phone: row.phone } : {}),
   };
 }
 

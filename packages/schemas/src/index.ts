@@ -30,6 +30,8 @@ export type {
   TenantJwtPayload,
 } from "./auth.js";
 export {
+  authChangePasswordRequestSchema,
+  authChangePasswordResponseSchema,
   authLoginRequestSchema,
   authLogoutResponseSchema,
   authMeResponseSchema,
@@ -37,6 +39,8 @@ export {
   authUserSchema,
 } from "./auth-api.js";
 export type {
+  AuthChangePasswordRequest,
+  AuthChangePasswordResponse,
   AuthLoginRequest,
   AuthLogoutResponse,
   AuthMeResponse,
@@ -77,6 +81,7 @@ export {
   notificationSettingsSchema,
   notificationSettingsUpdateSchema,
   notificationTestResponseSchema,
+  messageDeliveryStatusSchema,
   messageDirectionSchema,
   messageItemSchema,
   messageSenderTypeSchema,
@@ -129,6 +134,7 @@ export type {
   ConversationListResponse,
   ConversationStatus,
   CreateAppointment,
+  MessageDeliveryStatus,
   MessageDirection,
   MessageItem,
   MessageSenderType,

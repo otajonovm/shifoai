@@ -403,6 +403,7 @@ function sanitizeGraphText(value: string, secrets: string[]): string {
     if (secret && secret.length >= 8) out = out.split(secret).join("[redacted]");
   }
   out = out.replace(/access_token=[^&\s]+/gi, "access_token=[redacted]");
+  out = out.replace(/\btoken=[^&\s]+/gi, "token=[redacted]");
   out = out.replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
   return out.slice(0, 400);
 }

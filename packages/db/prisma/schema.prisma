@@ -33,6 +33,14 @@ enum AuditActorType {
   @@map("audit_actor_type")
 }
 
+enum MessageDeliveryStatus {
+  pending
+  sent
+  failed
+
+  @@map("message_delivery_status")
+}
+
 enum ChannelKind {
   telegram
   instagram
@@ -877,6 +885,7 @@ model Message {
   body              String?
   externalMessageId String?           @map("external_message_id")
   metadata          Json              @default("{}")
+  deliveryStatus    MessageDeliveryStatus @default(sent) @map("delivery_status")
   createdAt         DateTime          @default(now()) @map("created_at")
 
   @@unique([clinicId, externalMessageId])

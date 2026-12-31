@@ -6,6 +6,8 @@ import {
   appointmentSettleDebtSchema,
   appointmentStatusUpdateSchema,
   appointmentUpdateSchema,
+  authChangePasswordRequestSchema,
+  authChangePasswordResponseSchema,
   authLoginRequestSchema,
   authLogoutResponseSchema,
   authMeResponseSchema,
@@ -89,6 +91,8 @@ import {
   type AppointmentSettleDebt,
   type AppointmentStatusUpdate,
   type AppointmentUpdate,
+  type AuthChangePasswordRequest,
+  type AuthChangePasswordResponse,
   type AuthLoginRequest,
   type AuthLogoutResponse,
   type AuthMeResponse,
@@ -209,6 +213,16 @@ export class ApiClient {
 
   async me(): Promise<AuthMeResponse> {
     return this.request("GET", "/api/v1/auth/me", authMeResponseSchema);
+  }
+
+  async changePassword(body: AuthChangePasswordRequest): Promise<AuthChangePasswordResponse> {
+    const payload = authChangePasswordRequestSchema.parse(body);
+    return this.request(
+      "POST",
+      "/api/v1/auth/change-password",
+      authChangePasswordResponseSchema,
+      payload,
+    );
   }
 
   async telegramWebApp(body: TelegramWebAppAuthRequest): Promise<TelegramWebAppAuthResponse> {

@@ -13,3 +13,6 @@ packages/db/src/generated/
 npm-debug.log*
 pnpm-debug.log*
 *.log
+pilot-passwords*.csv
+pilot-clinics*.csv
+pilot-clinics*.json

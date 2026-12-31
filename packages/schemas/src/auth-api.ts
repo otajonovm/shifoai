@@ -34,3 +34,14 @@ export const authLogoutResponseSchema = z.strictObject({
   ok: z.literal(true),
 });
 export type AuthLogoutResponse = z.infer<typeof authLogoutResponseSchema>;
+
+export const authChangePasswordRequestSchema = z.strictObject({
+  currentPassword: z.string().min(8).max(128),
+  newPassword: z.string().min(8).max(128),
+});
+export type AuthChangePasswordRequest = z.infer<typeof authChangePasswordRequestSchema>;
+
+export const authChangePasswordResponseSchema = z.strictObject({
+  ok: z.literal(true),
+});
+export type AuthChangePasswordResponse = z.infer<typeof authChangePasswordResponseSchema>;

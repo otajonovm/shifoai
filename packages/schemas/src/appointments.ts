@@ -64,6 +64,8 @@ export const appointmentCreateSchema = z.strictObject({
   startAt: z.string().min(1),
   notes: z.string().max(4000).nullable().optional(),
   source: appointmentSourceSchema.optional().default("manual"),
+  /** Doctor/panel only. AI bookings never set this. */
+  allowPast: z.boolean().optional(),
 });
 export type AppointmentCreate = z.infer<typeof appointmentCreateSchema>;
 /** Alias requested in PR-2. */

@@ -70,7 +70,7 @@ Copy `.env.example` → `.env`. Local defaults point at Docker Postgres/Redis. L
 | `JWT_ACCESS_SECRET` | Access JWT signing |
 | `DATA_ENCRYPTION_KEY` / `BLIND_INDEX_KEY` | Field crypto (32-byte base64) |
 | `WEB_ORIGIN` / `NEXT_PUBLIC_API_URL` / `API_INTERNAL_URL` | CORS + web→API proxy |
-| `GEMINI_API_KEY` | Google Gemini; without it the API uses a deterministic mock |
+| `GEMINI_API_KEY` | Google Gemini. Local/dev without a key uses a deterministic mock. Production (`NODE_ENV=production`) fails closed and hands the chat to the doctor. |
 | `GEMINI_MODEL` | Default `gemini-3.5-flash-lite` |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BUSINESS_BOT_TOKEN` | Patient / Business bot |
 | `DOCTOR_BOT_TOKEN` / `TELEGRAM_DOCTOR_BOT_TOKEN` | Doctor notification bot |
@@ -98,6 +98,9 @@ pnpm admin create-clinic \
 
 # Or omit --password-env to generate a one-time password (printed once; change after login)
 
+# Batch-create 5–7 pilot clinics. Temporary passwords go only to --out (never stdout).
+pnpm admin create-clinics --file ./pilot-clinics.csv --out ./pilot-passwords.csv
+
 pnpm admin list-clinics
 pnpm admin toggle-ai --slug my-clinic --enabled false
 pnpm admin set-limits --slug my-clinic --daily-ai-limit 200
@@ -109,7 +112,11 @@ pnpm admin link-telegram \
   --bot-username my_clinic_bot
 ```
 
+CSV/JSON columns: `slug`, `name`, `doctorName`, and `email` or `phone` (E.164). Each clinic gets the same default services and Mon–Sat hours as `create-clinic`.
+
 Entry points: `scripts/admin-cli.ts` and `packages/db/src/admin/`. Passwords are Argon2id-hashed (same options as the API). Never hardcode secrets.
+
+Public pilot privacy page: `/privacy` (linked from the login footer).
 
 ## Production (UzCloud)
 

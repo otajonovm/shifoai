@@ -81,8 +81,9 @@ function createHarness(options: {
         };
         created.push(row);
         if (row.senderType === "ai") persistedAi.push(row.body ?? "");
-        return data;
+        return { id: "msg_ig", ...data };
       },
+      update: async () => ({}),
     },
     patient: {
       findFirst: async () => null,
@@ -102,6 +103,7 @@ function createHarness(options: {
         clinicId: "clinic01nur",
         patient: { fullName: "Instagram bemor", phoneE164: null },
         patientId: "pat_ig",
+        channel: "instagram",
         externalUserName: "Instagram bemor",
         externalChatId: "patient_1",
         status: "ai_active",

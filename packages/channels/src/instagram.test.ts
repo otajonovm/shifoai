@@ -18,6 +18,7 @@ import {
   INSTAGRAM_POLL_CONVERSATION_FIELDS_FALLBACK,
   sendInstagramTextMessage,
   subscribeInstagramUnifiedWebhooks,
+  sanitizeInstagramLogMessage,
   subscribeInstagramWebhooks,
   summarizeInstagramWebhook,
   usesInstagramUnifiedLogin,
@@ -949,4 +950,13 @@ it("polls Instagram conversations and falls back when participants fields are re
   ]);
   expect(fetchFn).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(result.error)).not.toContain("suat-token");
+});
+
+it("redacts tokens from Instagram log messages", () => {
+  expect(sanitizeInstagramLogMessage(new Error("send failed token=SECRETTOKENVALUE"))).toBe(
+    "send failed token=[redacted]",
+  );
+  expect(sanitizeInstagramLogMessage(new Error("access_token=abc123xyz"))).toContain(
+    "access_token=[redacted]",
+  );
 });

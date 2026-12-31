@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Receipt,
   Send,
+  KeyRound,
 } from "lucide-react";
 import type { InstagramConnection, TelegramConnectionStatus } from "@shifoai/schemas";
 import { instagramStatusLabel, instagramStatusTone } from "../../../lib/instagram-status";
@@ -126,6 +127,9 @@ export default function SettingsPage() {
           <ListGroup title="Hisob">
             <ListItem>
               <ListRow icon={Globe} label="Til" value="O'zbekcha" disabled />
+            </ListItem>
+            <ListItem>
+              <ListRow icon={KeyRound} label="Parolni o'zgartirish" href="/settings/password" />
             </ListItem>
             <ListItem>
               <ListRow
