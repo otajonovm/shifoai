@@ -5,6 +5,7 @@ import { Button, Card, Field, Input, Textarea } from "@shifoai/ui";
 import type { ClinicSettings } from "@shifoai/schemas";
 import { ApiError } from "@shifoai/api-client";
 import { AppShell } from "../../../../components/app-shell";
+import { SettingsFormSkeleton } from "../../../../components/skeletons";
 import { SettingsBack } from "../../../../components/settings-back";
 import { useToast } from "../../../../components/use-toast";
 import { useAuth } from "../../../../lib/auth-context";
@@ -138,12 +139,12 @@ export default function ClinicSettingsPage() {
               <p className="shifo-field-hint">
                 Vaqt zonasi: {formatTimezone(settings.timezone)}
               </p>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" loading={busy}>
                 Saqlash
               </Button>
             </form>
           ) : (
-            <p>Yuklanmoqda…</p>
+            <SettingsFormSkeleton />
           )}
         </Card>
       </div>

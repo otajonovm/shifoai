@@ -11,6 +11,7 @@ import type {
 import { CONVERSATION_STATUS_LABEL } from "@shifoai/schemas";
 import { Badge, Button, Card, Input } from "@shifoai/ui";
 import { AppShell } from "../../../components/app-shell";
+import { ChatsSkeleton } from "../../../components/skeletons";
 import { useToast } from "../../../components/use-toast";
 import { useAuth } from "../../../lib/auth-context";
 
@@ -62,6 +63,7 @@ export default function ChatsPage() {
   const [testOpen, setTestOpen] = useState(false);
   const [testText, setTestText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [listLoaded, setListLoaded] = useState(false);
 
   useEffect(() => {
     const fromQuery = initialConversationId();
@@ -99,8 +101,12 @@ export default function ChatsPage() {
         if (!selectedId && result.items[0]) {
           setSelectedId(result.items[0].id);
         }
+        setListLoaded(true);
       } catch {
-        if (!cancelled) show("danger", "Chatlarni yuklab bo'lmadi.");
+        if (!cancelled) {
+          show("danger", "Chatlarni yuklab bo'lmadi.");
+          setListLoaded(true);
+        }
       }
     })();
     return () => {
@@ -227,6 +233,9 @@ export default function ChatsPage() {
               </button>
             ))}
           </div>
+          {!listLoaded ? (
+            <ChatsSkeleton />
+          ) : (
           <ul className="shifo-chats-list">
             {items.length === 0 ? (
               <li className="shifo-empty-state">Hozircha chat yo&apos;q.</li>
@@ -274,6 +283,7 @@ export default function ChatsPage() {
               ))
             )}
           </ul>
+          )}
         </aside>
 
         <section className="shifo-chats-thread" aria-live="polite">
@@ -377,7 +387,7 @@ export default function ChatsPage() {
                   placeholder="Javob yozing..."
                   aria-label="Javob"
                 />
-                <Button type="submit" disabled={busy || !reply.trim()}>
+                <Button type="submit" loading={busy} disabled={!reply.trim()}>
                   <Send size={16} aria-hidden="true" />
                   Yuborish
                 </Button>
@@ -402,7 +412,7 @@ export default function ChatsPage() {
                 <Button type="button" variant="secondary" onClick={() => setTestOpen(false)}>
                   Yopish
                 </Button>
-                <Button type="submit" disabled={busy || !testText.trim()}>
+                <Button type="submit" loading={busy} disabled={!testText.trim()}>
                   Yuborish
                 </Button>
               </div>

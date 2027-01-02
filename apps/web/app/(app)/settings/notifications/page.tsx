@@ -6,6 +6,7 @@ import { ApiError } from "@shifoai/api-client";
 import type { AiUsageSummary, DoctorBotStatus, NotificationSettings } from "@shifoai/schemas";
 import { Button, Card, Field, Input, Switch } from "@shifoai/ui";
 import { AppShell } from "../../../../components/app-shell";
+import { SettingsFormSkeleton } from "../../../../components/skeletons";
 import { SettingsBack } from "../../../../components/settings-back";
 import { useToast } from "../../../../components/use-toast";
 import { useAuth } from "../../../../lib/auth-context";
@@ -197,7 +198,7 @@ export default function NotificationSettingsPage() {
               </div>
             </div>
           ) : (
-            <p className="shifo-muted">Yuklanmoqda…</p>
+            <SettingsFormSkeleton rows={3} />
           )}
         </Card>
 
@@ -273,13 +274,13 @@ export default function NotificationSettingsPage() {
                 <Button type="button" variant="secondary" disabled={busy} onClick={() => void sendTest()}>
                   Test xabar yuborish
                 </Button>
-                <Button type="submit" disabled={busy}>
+                <Button type="submit" loading={busy}>
                   Saqlash
                 </Button>
               </div>
             </form>
           ) : (
-            <p className="shifo-muted">Yuklanmoqda…</p>
+            <SettingsFormSkeleton rows={3} />
           )}
         </Card>
 
@@ -319,7 +320,7 @@ export default function NotificationSettingsPage() {
               </div>
             </div>
           ) : (
-            <p className="shifo-muted">Yuklanmoqda…</p>
+            <SettingsFormSkeleton rows={3} />
           )}
         </Card>
 

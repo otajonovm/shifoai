@@ -6,6 +6,7 @@ import { ApiError } from "@shifoai/api-client";
 import type { AuthMethodsResponse } from "@shifoai/schemas";
 import { Alert, Button, Card } from "@shifoai/ui";
 import { AppShell } from "../../../../components/app-shell";
+import { SettingsFormSkeleton } from "../../../../components/skeletons";
 import { SettingsBack } from "../../../../components/settings-back";
 import { useToast } from "../../../../components/use-toast";
 import { useAuth } from "../../../../lib/auth-context";
@@ -14,8 +15,11 @@ export default function SecuritySettingsPage() {
   const { api, loading: authLoading, accessToken } = useAuth();
   const { show, toast } = useToast();
   const [methods, setMethods] = useState<AuthMethodsResponse | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<
+    "google-link" | "google-unlink" | "telegram-link" | "telegram-unlink" | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
+  const busy = busyAction !== null;
 
   async function reload(): Promise<void> {
     const next = await api.getAuthMethods();
@@ -39,19 +43,19 @@ export default function SecuritySettingsPage() {
   }, [authLoading, accessToken, api]);
 
   async function linkGoogle(): Promise<void> {
-    setBusy(true);
+    setBusyAction("google-link");
     setError(null);
     try {
       const started = await api.startGoogleLink();
       window.location.assign(started.url);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Google ulanmadi.");
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function unlinkGoogle(): Promise<void> {
-    setBusy(true);
+    setBusyAction("google-unlink");
     setError(null);
     try {
       await api.unlinkGoogle();
@@ -60,12 +64,12 @@ export default function SecuritySettingsPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Google uzilmadi.");
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function linkTelegram(): Promise<void> {
-    setBusy(true);
+    setBusyAction("telegram-link");
     setError(null);
     try {
       const link = await api.createDoctorBotLinkToken();
@@ -74,12 +78,12 @@ export default function SecuritySettingsPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Telegram ulanmadi.");
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function unlinkTelegram(): Promise<void> {
-    setBusy(true);
+    setBusyAction("telegram-unlink");
     setError(null);
     try {
       await api.unlinkTelegramLogin();
@@ -88,7 +92,7 @@ export default function SecuritySettingsPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Telegram uzilmadi.");
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
@@ -108,7 +112,7 @@ export default function SecuritySettingsPage() {
           </p>
           {error ? <Alert tone="danger">{error}</Alert> : null}
           {!methods ? (
-            <p className="shifo-muted">Yuklanmoqda…</p>
+            <SettingsFormSkeleton rows={3} />
           ) : (
             <ul className="shifo-security-methods">
               <li>
@@ -129,16 +133,23 @@ export default function SecuritySettingsPage() {
                   </p>
                 </div>
                 {methods.google.linked ? (
-                  <Button type="button" variant="secondary" disabled={busy} onClick={() => void unlinkGoogle()}>
-                    Uzish
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    loading={busyAction === "google-unlink"}
+                    disabled={busy && busyAction !== "google-unlink"}
+                    onClick={() => void unlinkGoogle()}
+                  >
+                    {busyAction === "google-unlink" ? "Uzilmoqda…" : "Uzish"}
                   </Button>
                 ) : (
                   <Button
                     type="button"
-                    disabled={busy || !methods.google.available}
+                    loading={busyAction === "google-link"}
+                    disabled={(busy && busyAction !== "google-link") || !methods.google.available}
                     onClick={() => void linkGoogle()}
                   >
-                    Ulash
+                    {busyAction === "google-link" ? "Ulanmoqda…" : "Ulash"}
                   </Button>
                 )}
               </li>
@@ -157,18 +168,20 @@ export default function SecuritySettingsPage() {
                   <Button
                     type="button"
                     variant="secondary"
-                    disabled={busy}
+                    loading={busyAction === "telegram-unlink"}
+                    disabled={busy && busyAction !== "telegram-unlink"}
                     onClick={() => void unlinkTelegram()}
                   >
-                    Uzish
+                    {busyAction === "telegram-unlink" ? "Uzilmoqda…" : "Uzish"}
                   </Button>
                 ) : (
                   <Button
                     type="button"
-                    disabled={busy || !methods.telegram.available}
+                    loading={busyAction === "telegram-link"}
+                    disabled={(busy && busyAction !== "telegram-link") || !methods.telegram.available}
                     onClick={() => void linkTelegram()}
                   >
-                    Ulash
+                    {busyAction === "telegram-link" ? "Ulanmoqda…" : "Ulash"}
                   </Button>
                 )}
               </li>

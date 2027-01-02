@@ -6,6 +6,7 @@ import { Button, Field, Input, Modal, Switch } from "@shifoai/ui";
 import type { Service } from "@shifoai/schemas";
 import { ApiError } from "@shifoai/api-client";
 import { AppShell } from "../../../../components/app-shell";
+import { SettingsListSkeleton } from "../../../../components/skeletons";
 import { SettingsBack } from "../../../../components/settings-back";
 import { useToast } from "../../../../components/use-toast";
 import { useAuth } from "../../../../lib/auth-context";
@@ -177,7 +178,9 @@ export default function ServicesSettingsPage() {
           </Button>
         </div>
 
-        {loaded && services.length === 0 ? (
+        {!loaded ? (
+          <SettingsListSkeleton />
+        ) : loaded && services.length === 0 ? (
           <p className="shifo-empty">Hozircha xizmat yo'q.</p>
         ) : (
           <ul className="shifo-service-list" aria-label="Xizmatlar">
@@ -273,7 +276,7 @@ export default function ServicesSettingsPage() {
               <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
                 Bekor qilish
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" loading={busy}>
                 Saqlash
               </Button>
             </div>

@@ -1,17 +1,33 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { Spinner } from "./spinner.js";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 export function Button({
   variant = "primary",
   className,
+  loading = false,
+  disabled,
+  children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
   return (
     <button
-      className={["shifo-button", `shifo-button-${variant}`, className].filter(Boolean).join(" ")}
+      className={[
+        "shifo-button",
+        `shifo-button-${variant}`,
+        loading ? "shifo-button-loading" : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
       {...props}
-    />
+    >
+      {loading ? <Spinner /> : null}
+      {children}
+    </button>
   );
 }
 

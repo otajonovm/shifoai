@@ -6,6 +6,7 @@ import { Alert, Button } from "@shifoai/ui";
 import type { AdminSystemStatus } from "@shifoai/schemas";
 import { ApiError } from "@shifoai/api-client";
 import { AdminBadge, AdminShell } from "../../../components/admin-shell";
+import { AdminSystemSkeleton } from "../../../components/skeletons";
 import { useAdminAuth } from "../../../lib/admin-auth";
 
 function formatWhen(iso: string): string {
@@ -27,13 +28,17 @@ export default function AdminSystemPage() {
   const { api, admin } = useAdminAuth();
   const [data, setData] = useState<AdminSystemStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   async function load(): Promise<void> {
+    setRefreshing(true);
     try {
       setData(await api.adminSystemStatus());
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Holat yuklanmadi");
+    } finally {
+      setRefreshing(false);
     }
   }
 
@@ -49,12 +54,16 @@ export default function AdminSystemPage() {
           <span className="admin-muted">
             Yangilandi: {data ? formatWhen(data.updatedAt) : "—"}
           </span>
-          <Button type="button" variant="secondary" onClick={() => void load()}>
+          <Button type="button" variant="secondary" loading={refreshing} onClick={() => void load()}>
             <RefreshCw size={16} /> Yangilash
           </Button>
         </div>
       </div>
       {error ? <Alert tone="danger">{error}</Alert> : null}
+      {!data ? (
+        <AdminSystemSkeleton />
+      ) : (
+        <>
       <section className="admin-health">
         <article className="admin-kpi">
           <div className="admin-kpi-top">
@@ -184,6 +193,8 @@ export default function AdminSystemPage() {
           </tbody>
         </table>
       </section>
+        </>
+      )}
     </AdminShell>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import type { FeatureKey } from "@shifoai/schemas";
+import { PageLoader } from "@shifoai/ui";
 import { useAuth } from "../lib/auth-context";
 
 export function FeatureGate({
@@ -24,6 +25,9 @@ export function FeatureGate({
       .catch(() => setEnabled(true));
   }, [api, feature, user]);
 
+  if (enabled === null) {
+    return <PageLoader compact label="Yuklanmoqda…" />;
+  }
   if (enabled === false) {
     return <p>Bu funksiya ushbu kabinet uchun o‘chirilgan.</p>;
   }

@@ -6,6 +6,7 @@ import { ApiError } from "@shifoai/api-client";
 import type { InstagramConnection, InstagramConnectionTest } from "@shifoai/schemas";
 import { Alert, Badge, Button, Card, Modal, Switch } from "@shifoai/ui";
 import { AppShell } from "../../../../components/app-shell";
+import { SettingsFormSkeleton } from "../../../../components/skeletons";
 import { FeatureGate } from "../../../../components/feature-gate";
 import { SettingsBack } from "../../../../components/settings-back";
 import { useToast } from "../../../../components/use-toast";
@@ -178,7 +179,7 @@ export default function InstagramSettingsPage() {
         ) : null}
 
         {!connection ? (
-          <p className="shifo-muted">Yuklanmoqda…</p>
+          <SettingsFormSkeleton rows={4} />
         ) : (
           <>
             <Card>

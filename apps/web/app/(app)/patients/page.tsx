@@ -7,6 +7,7 @@ import { Plus, Search, Users } from "lucide-react";
 import type { Patient, PatientListFilter } from "@shifoai/schemas";
 import { Button, Input, Table } from "@shifoai/ui";
 import { AppShell } from "../../../components/app-shell";
+import { PatientsSkeleton } from "../../../components/skeletons";
 import { PatientForm } from "../../../components/patient-form";
 import { useToast } from "../../../components/use-toast";
 import { useAuth } from "../../../lib/auth-context";
@@ -171,7 +172,9 @@ function PatientsPageInner() {
           </div>
         ) : null}
 
-        {!emptyList && !emptySearch ? (
+        {!loaded ? <PatientsSkeleton /> : null}
+
+        {loaded && !emptyList && !emptySearch ? (
           <>
             <div className="shifo-desktop-only">
               <Table headers={["Ism", "Telefon", "Izohlar", "Qo'shilgan", ""]}>
@@ -253,7 +256,7 @@ export default function PatientsPage() {
     <Suspense
       fallback={
         <AppShell title="Bemorlar">
-          <div className="shifo-empty">Yuklanmoqda…</div>
+          <PatientsSkeleton />
         </AppShell>
       }
     >

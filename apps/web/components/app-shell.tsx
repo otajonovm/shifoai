@@ -15,6 +15,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { PageLoader } from "@shifoai/ui";
 import { useAuth } from "../lib/auth-context";
 import { BrandLogo, BrandMark } from "./brand-logo";
 
@@ -122,11 +123,14 @@ export function AppShell({
   }, [api, user]);
 
   if (loading || !user) {
-    return (
-      <div className="shifo-login-page">
-        <p>{telegram && !loading && !user ? "Telegram akkauntingiz ulanmagan. Avval veb-paneldan Shifokor botini ulang." : "Yuklanmoqda…"}</p>
-      </div>
-    );
+    if (telegram && !loading && !user) {
+      return (
+        <div className="shifo-login-page">
+          <p>Telegram akkauntingiz ulanmagan. Avval veb-paneldan Shifokor botini ulang.</p>
+        </div>
+      );
+    }
+    return <PageLoader />;
   }
 
   return (

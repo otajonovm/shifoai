@@ -8,6 +8,7 @@ import type { Appointment, TodayDashboardResponse } from "@shifoai/schemas";
 import { UI_STATUS_LABEL } from "@shifoai/schemas";
 import { Badge, Button, Card, Input } from "@shifoai/ui";
 import { AppShell } from "../../components/app-shell";
+import { TodaySkeleton } from "../../components/skeletons";
 import { AppointmentCheckout } from "../../components/appointment-checkout";
 import { AppointmentForm } from "../../components/appointment-form";
 import { useToast } from "../../components/use-toast";
@@ -134,6 +135,10 @@ export default function TodayPage() {
         </div>
       </div>
 
+      {!dashboard ? (
+        <TodaySkeleton />
+      ) : (
+        <>
       <section className="shifo-kpis" aria-label="Tezkor ko'rsatkichlar">
         {kpis.map((kpi) => (
           <Card
@@ -156,7 +161,7 @@ export default function TodayPage() {
             </Link>
           </div>
 
-          {!dashboard || dashboard.appointments.length === 0 ? (
+          {dashboard.appointments.length === 0 ? (
             <div className="shifo-empty-state">
               <span className="shifo-empty-state-icon" aria-hidden="true">
                 <CalendarDays size={24} strokeWidth={1.75} />
@@ -248,7 +253,7 @@ export default function TodayPage() {
                 Chatlar
               </Link>
             </div>
-            {(dashboard?.handedOffConversations?.length ?? 0) === 0 ? (
+            {(dashboard.handedOffConversations?.length ?? 0) === 0 ? (
               <div className="shifo-empty-state">
                 <span className="shifo-empty-state-icon" aria-hidden="true">
                   <MessageCircle size={24} strokeWidth={1.75} />
@@ -257,7 +262,7 @@ export default function TodayPage() {
               </div>
             ) : (
               <ul className="shifo-handoff-list">
-                {dashboard!.handedOffConversations.map((chat) => (
+                {dashboard.handedOffConversations.map((chat) => (
                   <li key={chat.id}>
                     <Link href={`/chats?c=${encodeURIComponent(chat.id)}`} className="shifo-handoff-row">
                       <div className="shifo-handoff-row-top">
@@ -289,6 +294,8 @@ export default function TodayPage() {
           </Card>
         </div>
       </div>
+        </>
+      )}
 
       <AppointmentForm
         open={formOpen}

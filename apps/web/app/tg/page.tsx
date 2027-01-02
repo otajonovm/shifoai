@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { PageLoader } from "@shifoai/ui";
 
 export default function MiniAppEntryPage() {
   const router = useRouter();
@@ -25,9 +26,5 @@ export default function MiniAppEntryPage() {
     router.replace(id ? `/?id=${encodeURIComponent(id)}` : "/");
   }, [router]);
 
-  return (
-    <div className="shifo-login-page">
-      <p>Yuklanmoqda…</p>
-    </div>
-  );
+  return <PageLoader />;
 }

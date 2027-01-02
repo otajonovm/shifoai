@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Button, Card } from "@shifoai/ui";
+import { Button, Card, PageLoader } from "@shifoai/ui";
 
 function tokenFromHash(): string {
   if (typeof window === "undefined") return "";
@@ -64,10 +64,10 @@ function SlotOfferPageInner() {
             <>
               <p>Taklifni tasdiqlash yoki rad etish mumkin.</p>
               <div className="shifo-row">
-                <Button type="button" disabled={busy} onClick={() => void respond("accept")}>
+                <Button type="button" loading={busy} onClick={() => void respond("accept")}>
                   Ha, band qilaman
                 </Button>
-                <Button type="button" disabled={busy} onClick={() => void respond("decline")}>
+                <Button type="button" loading={busy} onClick={() => void respond("decline")}>
                   Rad etaman
                 </Button>
               </div>
@@ -81,7 +81,7 @@ function SlotOfferPageInner() {
 
 export default function SlotOfferPage() {
   return (
-    <Suspense fallback={<main style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>Yuklanmoqda…</main>}>
+    <Suspense fallback={<PageLoader />}>
       <SlotOfferPageInner />
     </Suspense>
   );

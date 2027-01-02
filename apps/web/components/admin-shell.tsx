@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { AlertTriangle, Lock, Users } from "lucide-react";
+import { PageLoader } from "@shifoai/ui";
 import { BrandMark } from "./brand-logo";
 import { useAdminAuth } from "../lib/admin-auth";
 
@@ -19,11 +20,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   }, [admin, loading, router]);
 
   if (loading || !admin) {
-    return (
-      <div className="admin-login">
-        <p>Yuklanmoqda…</p>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   const initial = admin.fullName.trim()[0]?.toUpperCase() ?? "A";

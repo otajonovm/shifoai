@@ -6,6 +6,7 @@ import type { Appointment } from "@shifoai/schemas";
 import { UI_STATUS_LABEL } from "@shifoai/schemas";
 import { Badge, Button } from "@shifoai/ui";
 import { AppShell } from "../../../components/app-shell";
+import { CalendarSkeleton } from "../../../components/skeletons";
 import { AppointmentCheckout } from "../../../components/appointment-checkout";
 import { AppointmentForm } from "../../../components/appointment-form";
 import { useToast } from "../../../components/use-toast";
@@ -40,6 +41,7 @@ export default function CalendarPage() {
   const [editing, setEditing] = useState<Appointment | null>(null);
   const [selected, setSelected] = useState<Appointment | null>(null);
   const [checkout, setCheckout] = useState<Appointment | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   const weekStart = startOfWeekYmd(anchor);
   const days = useMemo(
@@ -62,6 +64,8 @@ export default function CalendarPage() {
         await reload();
       } catch {
         if (!cancelled) show("danger", "Kalendarni yuklab bo'lmadi.");
+      } finally {
+        if (!cancelled) setLoaded(true);
       }
     })();
     return () => {
@@ -165,7 +169,9 @@ export default function CalendarPage() {
           </Button>
         </div>
 
-        {mode === "hafta" ? (
+        {!loaded ? (
+          <CalendarSkeleton />
+        ) : mode === "hafta" ? (
           <div className="shifo-week-grid" style={{ ["--days" as string]: days.length }}>
             <div className="shifo-week-hours" aria-hidden="true">
               <div className="shifo-week-corner" />

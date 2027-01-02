@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
-import { Alert, Button, Field, Input } from "@shifoai/ui";
+import { Alert, Button, Field, Input, PageLoader, Spinner } from "@shifoai/ui";
 import { ApiError } from "@shifoai/api-client";
 import {
   AUTH_NOT_CONNECTED_MESSAGE,
@@ -61,8 +61,10 @@ export default function LoginPage() {
     telegramBotUsername: null,
   });
   const [telegramBusy, setTelegramBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const widgetHost = useRef<HTMLDivElement | null>(null);
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const oauthCode = searchParams.get("oauth");
 
   const finishSession = useCallback(
     (session: { accessToken: string; expiresIn: number; user: { id: string } }) => {
@@ -109,6 +111,7 @@ export default function LoginPage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
+        setSubmitting(false);
         if (err instanceof ApiError && err.status === 409) {
           setNeedsClinicSlug(true);
           setPendingOauth(oauth);
@@ -120,9 +123,6 @@ export default function LoginPage() {
           return;
         }
         setError("Kirish amalga oshmadi. Qayta urinib ko‘ring.");
-      })
-      .finally(() => {
-        if (!cancelled) setSubmitting(false);
       });
     return () => {
       cancelled = true;
@@ -145,6 +145,7 @@ export default function LoginPage() {
         });
         finishSession(session);
       } catch (err) {
+        setTelegramBusy(false);
         if (err instanceof ApiError && err.status === 403) {
           setError(err.message || AUTH_NOT_CONNECTED_MESSAGE);
         } else if (err instanceof ApiError && err.status === 429) {
@@ -152,8 +153,6 @@ export default function LoginPage() {
         } else {
           setError("Telegram orqali kirib bo‘lmadi.");
         }
-      } finally {
-        setTelegramBusy(false);
       }
     },
     [finishSession],
@@ -188,16 +187,14 @@ export default function LoginPage() {
     };
   }, []);
 
+  if (loading || user || (oauthCode && submitting && !pendingOauth)) {
+    return <PageLoader />;
+  }
+
   if (telegram) {
     return (
       <div className="shifo-login-page">
-        <p>
-          {loading
-            ? "Yuklanmoqda…"
-            : user
-              ? "Yuklanmoqda…"
-              : "Telegram akkauntingiz ulanmagan. Avval veb-paneldan Shifokor botini ulang."}
-        </p>
+        <p>Telegram akkauntingiz ulanmagan. Avval veb-paneldan Shifokor botini ulang.</p>
       </div>
     );
   }
@@ -218,13 +215,12 @@ export default function LoginPage() {
         });
         finishSession(session);
       } catch (err) {
+        setSubmitting(false);
         if (err instanceof ApiError && err.status === 403) {
           setError(err.message || AUTH_NOT_CONNECTED_MESSAGE);
         } else {
           setError("Klinika kodi mos kelmadi.");
         }
-      } finally {
-        setSubmitting(false);
       }
       return;
     }
@@ -248,6 +244,7 @@ export default function LoginPage() {
       await login(identifier.trim(), password, clinicSlug.trim() || undefined);
       router.replace("/");
     } catch (err) {
+      setSubmitting(false);
       if (err instanceof ApiError && err.status === 429) {
         setError("Juda ko'p urinish. 15 daqiqadan keyin qayta urinib ko'ring.");
       } else if (err instanceof ApiError && err.status === 409) {
@@ -256,8 +253,6 @@ export default function LoginPage() {
       } else {
         setError("Email/telefon yoki parol noto'g'ri.");
       }
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -293,6 +288,7 @@ export default function LoginPage() {
     }
   }
 
+  const socialBusy = submitting || telegramBusy || googleBusy;
   const showSocial = providers.google || providers.telegram;
 
   return (
@@ -354,7 +350,12 @@ export default function LoginPage() {
             </Field>
           )}
           {error ? <Alert tone="danger">{error}</Alert> : null}
-          <Button type="submit" className="shifo-button-block shifo-button-lg" disabled={submitting}>
+          <Button
+            type="submit"
+            className="shifo-button-block shifo-button-lg"
+            loading={submitting}
+            disabled={socialBusy && !submitting}
+          >
             {submitting ? "Kirilmoqda…" : pendingOauth ? "Klinikani tanlash" : "Kirish"}
           </Button>
         </form>
@@ -364,8 +365,29 @@ export default function LoginPage() {
               <span>yoki</span>
             </div>
             {providers.google ? (
-              <a className="shifo-button shifo-button-secondary shifo-button-block shifo-button-lg" href="/api/v1/auth/google/start">
-                Google bilan kirish
+              <a
+                className={[
+                  "shifo-button",
+                  "shifo-button-secondary",
+                  "shifo-button-block",
+                  "shifo-button-lg",
+                  googleBusy ? "shifo-button-loading" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                href="/api/v1/auth/google/start"
+                aria-busy={googleBusy || undefined}
+                aria-disabled={socialBusy || undefined}
+                onClick={(event) => {
+                  if (socialBusy) {
+                    event.preventDefault();
+                    return;
+                  }
+                  setGoogleBusy(true);
+                }}
+              >
+                {googleBusy ? <Spinner /> : null}
+                {googleBusy ? "Google ochilmoqda…" : "Google bilan kirish"}
               </a>
             ) : null}
             {providers.telegram ? (
@@ -375,7 +397,8 @@ export default function LoginPage() {
                   type="button"
                   variant="secondary"
                   className="shifo-button-block shifo-button-lg"
-                  disabled={telegramBusy}
+                  loading={telegramBusy}
+                  disabled={socialBusy && !telegramBusy}
                   onClick={() => void startTelegramBotLogin()}
                 >
                   {telegramBusy ? "Telegram kutilmoqda…" : "Telegram orqali kirish"}
