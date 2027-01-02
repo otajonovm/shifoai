@@ -6,7 +6,7 @@ export type ClinicRole = z.infer<typeof clinicRoleSchema>;
 export const platformRoleSchema = z.literal("SUPER_ADMIN");
 export type PlatformRole = z.infer<typeof platformRoleSchema>;
 
-export const tenantAmrSchema = z.enum(["password", "tg"]);
+export const tenantAmrSchema = z.enum(["password", "tg", "google", "telegram_login"]);
 export type TenantAmr = z.infer<typeof tenantAmrSchema>;
 
 export const adminAmrSchema = z.literal("password_totp");
@@ -37,6 +37,9 @@ export type AccessJwtPayload = z.infer<typeof accessJwtPayloadSchema>;
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 export const TELEGRAM_INIT_DATA_MAX_AGE_SECONDS = 60 * 60;
+export const TELEGRAM_LOGIN_MAX_AGE_SECONDS = 24 * 60 * 60;
+export const AUTH_NOT_CONNECTED_MESSAGE =
+  "Bu akkaunt ShifoAI’ga ulanmagan. Administrator bilan bog‘laning.";
 export const PASSWORD_HASH_ALGORITHM = "argon2id" as const;
 
 export const refreshCookiePolicySchema = z.strictObject({

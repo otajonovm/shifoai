@@ -421,18 +421,22 @@ export class AuthService {
     });
   }
 
-  private async issueSession(user: {
-    id: string;
-    clinicId: string;
-    role: AuthUser["role"];
-    fullName: string;
-    email: string | null;
-    phoneE164: string | null;
-  }): Promise<AuthSession & { refreshToken: string }> {
+  async issueSession(
+    user: {
+      id: string;
+      clinicId: string;
+      role: AuthUser["role"];
+      fullName: string;
+      email: string | null;
+      phoneE164: string | null;
+    },
+    amr: "password" | "tg" | "google" | "telegram_login" = "password",
+  ): Promise<AuthSession & { refreshToken: string }> {
     const access = await this.jwt.signTenantAccess({
       sub: user.id,
       clinicId: user.clinicId,
       role: user.role,
+      amr,
     });
     const refreshToken = randomBytes(32).toString("base64url");
     await withClinic(this.prisma, user.clinicId, async (tx) => {

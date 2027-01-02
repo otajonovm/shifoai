@@ -129,6 +129,9 @@ export default function SettingsPage() {
               <ListRow icon={Globe} label="Til" value="O'zbekcha" disabled />
             </ListItem>
             <ListItem>
+              <ListRow icon={KeyRound} label="Xavfsizlik / Kirish usullari" href="/settings/security" />
+            </ListItem>
+            <ListItem>
               <ListRow icon={KeyRound} label="Parolni o'zgartirish" href="/settings/password" />
             </ListItem>
             <ListItem>

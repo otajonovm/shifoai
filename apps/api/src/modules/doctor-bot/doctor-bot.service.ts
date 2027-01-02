@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -18,6 +19,7 @@ import {
   webAppUrlFromEnv,
 } from "@shifoai/ai";
 import { withClinic, type PrismaClient } from "@shifoai/db";
+import { canUnlinkSignInMethod } from "../../auth/sign-in-methods.js";
 import type {
   DoctorBotLinkTokenResponse,
   DoctorBotStatus,
@@ -110,6 +112,10 @@ export class DoctorBotService {
 
   async unlink(clinicId: string, userId: string): Promise<DoctorBotUnlinkResponse> {
     await withClinic(this.prisma, clinicId, async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (user && !canUnlinkSignInMethod(user, "telegram")) {
+        throw new ForbiddenException("Oxirgi kirish usulini uzib bo‘lmaydi.");
+      }
       await tx.user.update({
         where: { id: userId },
         data: { telegramUserId: null, telegramChatId: null },

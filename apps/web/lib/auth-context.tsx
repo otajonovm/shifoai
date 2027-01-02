@@ -21,6 +21,7 @@ interface AuthState {
   loading: boolean;
   telegram: boolean;
   login: (identifier: string, password: string, clinicSlug?: string) => Promise<void>;
+  applySession: (session: AuthSession) => void;
   logout: () => Promise<void>;
   api: ReturnType<typeof createWebApiClient>;
 }
@@ -139,6 +140,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   );
 
+  const applyExternalSession = useCallback(
+    (session: AuthSession) => {
+      bootstrapPromise = null;
+      applySession(session.accessToken, session.user);
+    },
+    [applySession],
+  );
+
   const logout = useCallback(async () => {
     try {
       if (!telegram) {
@@ -157,10 +166,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       telegram,
       login,
+      applySession: applyExternalSession,
       logout,
       api: createWebApiClient(accessToken, telegram ? { credentials: "omit" } : undefined),
     }),
-    [user, accessToken, loading, telegram, login, logout],
+    [user, accessToken, loading, telegram, login, applyExternalSession, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

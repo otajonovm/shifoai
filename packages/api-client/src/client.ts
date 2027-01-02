@@ -11,7 +11,10 @@ import {
   authLoginRequestSchema,
   authLogoutResponseSchema,
   authMeResponseSchema,
+  authMethodsResponseSchema,
+  authProvidersResponseSchema,
   authSessionSchema,
+  authUnlinkResponseSchema,
   availableSlotsResponseSchema,
   aiStyleAnalyzeTextSchema,
   aiStyleImportTelegramSchema,
@@ -55,6 +58,11 @@ import {
   telegramLinkRequestSchema,
   telegramWebAppAuthRequestSchema,
   telegramWebAppAuthResponseSchema,
+  googleLinkStartResponseSchema,
+  oauthExchangeRequestSchema,
+  telegramLoginWidgetRequestSchema,
+  telegramWebLoginStartResponseSchema,
+  telegramWebLoginStatusResponseSchema,
   doctorBotStatusSchema,
   doctorBotLinkTokenResponseSchema,
   doctorBotUnlinkResponseSchema,
@@ -96,7 +104,10 @@ import {
   type AuthLoginRequest,
   type AuthLogoutResponse,
   type AuthMeResponse,
+  type AuthMethodsResponse,
+  type AuthProvidersResponse,
   type AuthSession,
+  type AuthUnlinkResponse,
   type AvailableSlotsQuery,
   type AvailableSlotsResponse,
   type ClinicSettings,
@@ -138,6 +149,11 @@ import {
   type TelegramLinkRequest,
   type TelegramWebAppAuthRequest,
   type TelegramWebAppAuthResponse,
+  type GoogleLinkStartResponse,
+  type OauthExchangeRequest,
+  type TelegramLoginWidgetRequest,
+  type TelegramWebLoginStartResponse,
+  type TelegramWebLoginStatusResponse,
   type DoctorBotStatus,
   type DoctorBotLinkTokenResponse,
   type DoctorBotUnlinkResponse,
@@ -396,6 +412,60 @@ export class ApiClient {
       telegramWebAppAuthResponseSchema,
       payload,
     );
+  }
+
+  async getAuthProviders(): Promise<AuthProvidersResponse> {
+    return this.request("GET", "/api/v1/auth/providers", authProvidersResponseSchema);
+  }
+
+  async exchangeOauth(body: OauthExchangeRequest): Promise<AuthSession> {
+    return this.request(
+      "POST",
+      "/api/v1/auth/oauth/exchange",
+      authSessionSchema,
+      oauthExchangeRequestSchema.parse(body),
+    );
+  }
+
+  async telegramLogin(body: TelegramLoginWidgetRequest): Promise<AuthSession> {
+    return this.request(
+      "POST",
+      "/api/v1/auth/telegram-login",
+      authSessionSchema,
+      telegramLoginWidgetRequestSchema.parse(body),
+    );
+  }
+
+  async startTelegramWebLogin(): Promise<TelegramWebLoginStartResponse> {
+    return this.request(
+      "POST",
+      "/api/v1/auth/telegram-login/start",
+      telegramWebLoginStartResponseSchema,
+    );
+  }
+
+  async telegramWebLoginStatus(token: string): Promise<TelegramWebLoginStatusResponse> {
+    return this.request(
+      "GET",
+      `/api/v1/auth/telegram-login/status?token=${encodeURIComponent(token)}`,
+      telegramWebLoginStatusResponseSchema,
+    );
+  }
+
+  async getAuthMethods(): Promise<AuthMethodsResponse> {
+    return this.request("GET", "/api/v1/auth/methods", authMethodsResponseSchema);
+  }
+
+  async startGoogleLink(): Promise<GoogleLinkStartResponse> {
+    return this.request("POST", "/api/v1/auth/google/link", googleLinkStartResponseSchema);
+  }
+
+  async unlinkGoogle(): Promise<AuthUnlinkResponse> {
+    return this.request("DELETE", "/api/v1/auth/google", authUnlinkResponseSchema);
+  }
+
+  async unlinkTelegramLogin(): Promise<AuthUnlinkResponse> {
+    return this.request("DELETE", "/api/v1/auth/telegram", authUnlinkResponseSchema);
   }
 
   async getClinicFeatures(): Promise<ClinicFeaturesResponse> {
