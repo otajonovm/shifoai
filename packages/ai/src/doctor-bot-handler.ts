@@ -1,5 +1,6 @@
 import { isFeatureEnabled, withClinic, type PrismaClient } from "@shifoai/db";
 import {
+  AUTH_NOT_CONNECTED_MESSAGE,
   FEATURE_DISABLED_MESSAGE,
   featureTariffDefault,
   type ClinicPlan,
@@ -122,6 +123,18 @@ export async function handleDoctorBotUpdate(params: {
   const payload = startPayload(message.text);
 
   if (payload !== null) {
+    if (payload.startsWith("login_")) {
+      await handleWebLoginStart({
+        prisma: params.prisma,
+        token,
+        fetchFn,
+        chatId,
+        telegramUserId,
+        rawToken: payload.slice("login_".length),
+      });
+      return;
+    }
+
     if (payload.startsWith("link_")) {
       await handleLinkStart({
         prisma: params.prisma,
@@ -425,6 +438,19 @@ async function handleCallback(params: {
 }): Promise<void> {
   const callback = params.callback;
   if (!callback) return;
+  const loginCallback = parseWebLoginCallback(callback.data);
+  if (loginCallback) {
+    await handleWebLoginCallback({
+      prisma: params.prisma,
+      token: params.token,
+      fetchFn: params.fetchFn,
+      callback,
+      rawToken: loginCallback.rawToken,
+      action: loginCallback.action,
+    });
+    return;
+  }
+
   const doctor = await resolveDoctor(params.prisma, callback.from.id);
   const parsed = parseDoctorBotCallback(callback.data);
   if (!doctor || !parsed) {
@@ -649,4 +675,96 @@ async function handlePendingCallback(params: {
     }).catch(() => undefined);
   });
   await finish(resultText);
+}
+
+const WEB_LOGIN_CALLBACK_RE = /^v1:wlogin:([A-Za-z0-9_-]{16,48}):(ok|no)$/;
+
+function parseWebLoginCallback(
+  data: string | undefined | null,
+): { rawToken: string; action: "ok" | "no" } | null {
+  if (!data) return null;
+  const match = WEB_LOGIN_CALLBACK_RE.exec(data);
+  if (!match?.[1] || (match[2] !== "ok" && match[2] !== "no")) return null;
+  return { rawToken: match[1], action: match[2] };
+}
+
+async function handleWebLoginStart(params: {
+  prisma: PrismaClient;
+  token: string | null;
+  fetchFn?: typeof fetch;
+  chatId: string;
+  telegramUserId: number;
+  rawToken: string;
+}): Promise<void> {
+  const send = (text: string, replyMarkup?: TelegramReplyMarkup) =>
+    sendDoctorTelegramMessage({
+      token: params.token,
+      chatId: params.chatId,
+      text,
+      replyMarkup,
+      fetchFn: params.fetchFn,
+    });
+  if (!/^[A-Za-z0-9_-]{16,48}$/.test(params.rawToken)) {
+    await send("Kirish havolasi yaroqsiz. Veb-paneldan qayta urinib ko‘ring.");
+    return;
+  }
+  const doctor = await resolveDoctor(params.prisma, params.telegramUserId);
+  if (!doctor) {
+    await params.prisma.$queryRaw`
+      SELECT * FROM confirm_telegram_web_login(${hashTelegramLinkToken(params.rawToken)}, ${BigInt(params.telegramUserId)})
+    `;
+    await send(AUTH_NOT_CONNECTED_MESSAGE);
+    return;
+  }
+  await send("ShifoAI veb-paneliga kirishni tasdiqlaysizmi?", {
+    inline_keyboard: [
+      [{ text: "Kirishni tasdiqlash", callback_data: `v1:wlogin:${params.rawToken}:ok` }],
+      [{ text: "Bekor qilish", callback_data: `v1:wlogin:${params.rawToken}:no` }],
+    ],
+  });
+}
+
+async function handleWebLoginCallback(params: {
+  prisma: PrismaClient;
+  token: string | null;
+  fetchFn?: typeof fetch;
+  callback: NonNullable<ReturnType<typeof parseDoctorBotUpdate>>["callback_query"];
+  rawToken: string;
+  action: "ok" | "no";
+}): Promise<void> {
+  const callback = params.callback;
+  if (!callback) return;
+  if (params.action === "no") {
+    await answerDoctorCallbackQuery({
+      token: params.token,
+      callbackQueryId: callback.id,
+      text: "Bekor qilindi",
+      fetchFn: params.fetchFn,
+    });
+    return;
+  }
+  const rows = await params.prisma.$queryRaw<Array<{ status: string }>>`
+    SELECT * FROM confirm_telegram_web_login(${hashTelegramLinkToken(params.rawToken)}, ${BigInt(callback.from.id)})
+  `;
+  const status = rows[0]?.status;
+  const text =
+    status === "confirmed"
+      ? "Tasdiqlandi. Veb-panelga qayting."
+      : status === "rejected"
+        ? AUTH_NOT_CONNECTED_MESSAGE
+        : "Kirish havolasi yaroqsiz yoki muddati o‘tgan.";
+  await answerDoctorCallbackQuery({
+    token: params.token,
+    callbackQueryId: callback.id,
+    text,
+    fetchFn: params.fetchFn,
+  });
+  if (callback.message?.chat) {
+    await sendDoctorTelegramMessage({
+      token: params.token,
+      chatId: String(callback.message.chat.id),
+      text,
+      fetchFn: params.fetchFn,
+    });
+  }
 }

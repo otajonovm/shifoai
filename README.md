@@ -80,7 +80,8 @@ Copy `.env.example` → `.env`. Local defaults point at Docker Postgres/Redis. L
 | `META_APP_ID` / `META_APP_SECRET` / `META_WEBHOOK_VERIFY_TOKEN` | Instagram OAuth + webhook |
 | `META_LOGIN_CONFIG_ID` | Optional. When set, Instagram connect uses Meta Unified Login (`graph.facebook.com`). Leave unset for legacy Instagram Login. |
 | `INSTAGRAM_REDIRECT_URI` | Optional OAuth callback override |
-| `API_PUBLIC_URL` / `WEB_APP_URL` | Public API and web origins for Instagram OAuth |
+| `API_PUBLIC_URL` / `PUBLIC_API_URL` / `WEB_APP_URL` | Public API and web origins for OAuth callbacks |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Doctor Google sign-in. Leave blank to hide the Google button. |
 
 ## Pilot clinic onboarding (`pnpm admin`)
 
@@ -145,10 +146,25 @@ See **[deploy/README.md](./deploy/README.md)** for Caddy + Docker Compose on an 
 
 Web login is phone or email plus an argon2id password. Optional TOTP fields live on `User`. The access token is a 15-minute JWT.
 
-- Tenant token: `{ sub, clinic_id, role, amr: "password" | "tg", aud: "tenant" }`
+- Tenant token: `{ sub, clinic_id, role, amr: "password" | "tg" | "google" | "telegram_login", aud: "tenant" }`
 - Admin token: `{ sub, role: "SUPER_ADMIN", amr: "password_totp", aud: "admin" }`
 
 Refresh tokens are opaque, stored hashed, and rotated by family. The cookie is `httpOnly`, `Secure`, and `SameSite=Strict`. Telegram Mini App auth checks `initData` on the server and issues a tenant token with `amr: "tg"` and no refresh token.
+
+Doctor web login also accepts Google and Telegram for **existing** clinic users. Unknown Google or Telegram identities see `Bu akkaunt ShifoAI’ga ulanmagan. Administrator bilan bog‘laning.` and no user is created. Super Admin `/admin` stays password + TOTP.
+
+### Google sign-in setup
+
+1. In Google Cloud Console create an OAuth consent screen (External or Internal) and a **Web application** client.
+2. Authorized JavaScript origin: `https://shifoai.vercel.app`
+3. Authorized redirect URI: `${PUBLIC_API_URL}/api/v1/auth/google/callback`. For the Vercel doctor panel set `PUBLIC_API_URL=https://shifoai.vercel.app`, so the redirect URI is `https://shifoai.vercel.app/api/v1/auth/google/callback`.
+4. Put the client id and secret in `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`. If either is missing, the Google button stays hidden.
+
+### Telegram sign-in setup
+
+1. Use the doctor bot (`DOCTOR_BOT_TOKEN`, `DOCTOR_BOT_USERNAME`).
+2. In BotFather run `/setdomain` for that bot and set `shifoai.vercel.app`.
+3. The doctor must already have `users.telegram_user_id` from linking @shifoaidoktorbot.
 
 Clinic users always have `clinicId`. Platform operators are rows in `platform_admins`, with TOTP fields required. Super Admin does not read raw patient data.
 

@@ -28,6 +28,8 @@ it("keeps clinic users separate from platform admins", () => {
   const roles = schema.match(/enum ClinicRole \{([^}]*)\}/)?.[1] ?? "";
 
   expect(user).toMatch(/clinicId\s+String\s+@map\("clinic_id"\)/);
+  expect(user).toMatch(/googleSub\s+String\?\s+@unique\s+@map\("google_sub"\)/);
+  expect(schema).toContain('@@map("telegram_web_login_tokens")');
   expect(user).not.toMatch(/clinicId\s+String\?/);
   expect(admin).not.toMatch(/clinicId/);
   expect(admin).toMatch(/totpSecretEnc\s+String\?\s+@map\("totp_secret_enc"\)/);

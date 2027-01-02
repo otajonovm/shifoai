@@ -126,7 +126,14 @@ textarea {
   cursor: not-allowed;
 }
 
-.shifo-button-loading:disabled {
+.shifo-button[aria-disabled="true"] {
+  opacity: 0.55;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.shifo-button-loading:disabled,
+.shifo-button-loading[aria-disabled="true"] {
   opacity: 0.88;
 }
 
@@ -1333,6 +1340,55 @@ textarea {
 
 .shifo-login-footer a {
   color: var(--primary);
+}
+
+.shifo-login-social {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.shifo-login-divider {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
+
+.shifo-login-divider::before,
+.shifo-login-divider::after {
+  content: "";
+  height: 1px;
+  background: var(--border);
+}
+
+.shifo-login-telegram-widget {
+  display: flex;
+  justify-content: center;
+  min-height: 40px;
+}
+
+.shifo-security-methods {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.shifo-security-methods li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.shifo-security-methods p {
+  margin: 4px 0 0;
 }
 
 .shifo-privacy-card {

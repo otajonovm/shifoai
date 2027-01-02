@@ -25,7 +25,7 @@ export class JwtService {
     sub: string;
     clinicId: string;
     role: ClinicRole;
-    amr?: "password" | "tg";
+    amr?: "password" | "tg" | "google" | "telegram_login";
   }): Promise<{ token: string; expiresIn: number }> {
     const claims = tenantAccessClaims({
       sub: input.sub,

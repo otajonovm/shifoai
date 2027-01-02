@@ -19,6 +19,8 @@ export const featureKeySchema = z.enum([
   "smart_calendar",
   "ai_style_learning",
   "patient_import",
+  "login_google",
+  "login_telegram",
 ]);
 export type FeatureKey = z.infer<typeof featureKeySchema>;
 
@@ -113,6 +115,18 @@ export const FEATURES: readonly FeatureDefinition[] = [
     label: "Bemor importi",
     description: "Daftar yoki fayldan bemor qoralamalarini import qilish.",
     defaults: { trial: false, start: true, pro: true },
+  },
+  {
+    key: "login_google",
+    label: "Google orqali kirish",
+    description: "Shifokor Google akkaunti bilan veb-panelga kiradi.",
+    defaults: { trial: true, start: true, pro: true },
+  },
+  {
+    key: "login_telegram",
+    label: "Telegram orqali kirish",
+    description: "Shifokor Telegram Login Widget yoki bot orqali veb-panelga kiradi.",
+    defaults: { trial: true, start: true, pro: true },
   },
 ] as const;
 
