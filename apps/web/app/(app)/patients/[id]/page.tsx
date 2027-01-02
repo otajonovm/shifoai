@@ -9,6 +9,7 @@ import { UI_STATUS_LABEL } from "@shifoai/schemas";
 import { Badge, Button, Field, Textarea } from "@shifoai/ui";
 import { ApiError } from "@shifoai/api-client";
 import { AppShell } from "../../../../components/app-shell";
+import { PatientDetailSkeleton } from "../../../../components/skeletons";
 import { AppointmentCheckout } from "../../../../components/appointment-checkout";
 import { AppointmentForm } from "../../../../components/appointment-form";
 import { PatientForm } from "../../../../components/patient-form";
@@ -113,7 +114,7 @@ export default function PatientDetailPage() {
     return (
       <AppShell title="Bemor kartasi">
         {toast}
-        <div className="shifo-empty">Yuklanmoqda…</div>
+        <PatientDetailSkeleton />
       </AppShell>
     );
   }
@@ -336,7 +337,7 @@ export default function PatientDetailPage() {
                   onChange={(event) => setNoteBody(event.target.value)}
                 />
               </Field>
-              <Button type="submit" disabled={busy || !noteBody.trim()}>
+              <Button type="submit" loading={busy} disabled={!noteBody.trim()}>
                 Izoh qo&apos;shish
               </Button>
             </form>

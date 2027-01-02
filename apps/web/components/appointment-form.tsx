@@ -225,7 +225,7 @@ export function AppointmentForm({
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
             Bekor
           </Button>
-          <Button type="submit" disabled={busy || !startAt}>
+          <Button type="submit" loading={busy} disabled={!startAt}>
             Saqlash
           </Button>
         </div>

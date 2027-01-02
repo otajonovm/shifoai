@@ -14,6 +14,7 @@ import {
   statusTone,
   usd,
 } from "../../components/admin-shell";
+import { AdminClinicsSkeleton } from "../../components/skeletons";
 import { useAdminAuth } from "../../lib/admin-auth";
 
 const FILTERS = [
@@ -95,6 +96,10 @@ export default function AdminHomePage() {
         </div>
       </div>
       {error ? <Alert tone="danger">{error}</Alert> : null}
+      {!data ? (
+        <AdminClinicsSkeleton />
+      ) : (
+        <>
       <section className="admin-kpis">
         <article className="admin-kpi">
           <div className="admin-kpi-top">
@@ -197,6 +202,8 @@ export default function AdminHomePage() {
           </Button>
         </div>
       </section>
+        </>
+      )}
       <CreateClinicModal
         open={open}
         onClose={() => setOpen(false)}
@@ -226,10 +233,12 @@ function CreateClinicModal({
   const [limit, setLimit] = useState("5.00");
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ login: string; password: string } | null>(null);
+  const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setError(null);
+    setBusy(true);
     try {
       const result = await api.adminCreateClinic({
         doctorName,
@@ -241,6 +250,8 @@ function CreateClinicModal({
       setCreated({ login: result.login, password: result.oneTimePassword });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Kabinet yaratilmadi");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -341,7 +352,7 @@ function CreateClinicModal({
               <Button type="button" variant="secondary" onClick={onClose}>
                 Bekor qilish
               </Button>
-              <Button type="submit">Kabinet yaratish</Button>
+              <Button type="submit" loading={busy}>Kabinet yaratish</Button>
             </div>
           </div>
         </form>

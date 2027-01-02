@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
-import { Alert, Button, Field, Input } from "@shifoai/ui";
+import { Alert, Button, Field, Input, PageLoader } from "@shifoai/ui";
 import { ApiError } from "@shifoai/api-client";
 import { BrandLogo } from "../../components/brand-logo";
 import { useAuth } from "../../lib/auth-context";
@@ -31,16 +31,14 @@ export default function LoginPage() {
     }
   }, [loading, user, router]);
 
+  if (loading || user) {
+    return <PageLoader />;
+  }
+
   if (telegram) {
     return (
       <div className="shifo-login-page">
-        <p>
-          {loading
-            ? "Yuklanmoqda…"
-            : user
-              ? "Yuklanmoqda…"
-              : "Telegram akkauntingiz ulanmagan. Avval veb-paneldan Shifokor botini ulang."}
-        </p>
+        <p>Telegram akkauntingiz ulanmagan. Avval veb-paneldan Shifokor botini ulang.</p>
       </div>
     );
   }
@@ -69,6 +67,7 @@ export default function LoginPage() {
       await login(identifier.trim(), password, clinicSlug.trim() || undefined);
       router.replace("/");
     } catch (err) {
+      setSubmitting(false);
       if (err instanceof ApiError && err.status === 429) {
         setError("Juda ko'p urinish. 15 daqiqadan keyin qayta urinib ko'ring.");
       } else if (err instanceof ApiError && err.status === 409) {
@@ -77,8 +76,6 @@ export default function LoginPage() {
       } else {
         setError("Email/telefon yoki parol noto'g'ri.");
       }
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -135,7 +132,11 @@ export default function LoginPage() {
             </div>
           </Field>
           {error ? <Alert tone="danger">{error}</Alert> : null}
-          <Button type="submit" className="shifo-button-block shifo-button-lg" disabled={submitting}>
+          <Button
+            type="submit"
+            className="shifo-button-block shifo-button-lg"
+            loading={submitting}
+          >
             {submitting ? "Kirilmoqda…" : "Kirish"}
           </Button>
         </form>

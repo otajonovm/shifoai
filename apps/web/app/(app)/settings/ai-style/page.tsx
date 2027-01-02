@@ -6,6 +6,7 @@ import { ApiError } from "@shifoai/api-client";
 import type { AiStyleSettings } from "@shifoai/schemas";
 import { Alert, Badge, Button, Card, Field, Input, Switch, Textarea } from "@shifoai/ui";
 import { AppShell } from "../../../../components/app-shell";
+import { SettingsFormSkeleton } from "../../../../components/skeletons";
 import { FeatureGate } from "../../../../components/feature-gate";
 import { SettingsBack } from "../../../../components/settings-back";
 import { useToast } from "../../../../components/use-toast";
@@ -108,7 +109,7 @@ export default function AiStyleSettingsPage() {
         {toast}
 
         {!settings ? (
-          <p className="shifo-muted">Yuklanmoqda…</p>
+          <SettingsFormSkeleton rows={4} />
         ) : (
           <>
             <Card>
@@ -180,7 +181,7 @@ export default function AiStyleSettingsPage() {
                   />
                 </Field>
                 <div className="shifo-tg-actions">
-                  <Button type="submit" disabled={busy}>
+                  <Button type="submit" loading={busy}>
                     Saqlash
                   </Button>
                   <Button

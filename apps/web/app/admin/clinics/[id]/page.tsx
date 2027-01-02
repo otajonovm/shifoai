@@ -14,6 +14,7 @@ import {
   statusTone,
   usd,
 } from "../../../../components/admin-shell";
+import { AdminDetailSkeleton } from "../../../../components/skeletons";
 import { useAdminAuth } from "../../../../lib/admin-auth";
 
 const SUPPORT: Array<{ action: AdminSupportAction; title: string; button: string; warning: string }> = [
@@ -289,7 +290,7 @@ export default function AdminClinicDetailPage() {
           ) : null}
         </>
       ) : (
-        <p>Yuklanmoqda…</p>
+        <AdminDetailSkeleton />
       )}
     </AdminShell>
   );

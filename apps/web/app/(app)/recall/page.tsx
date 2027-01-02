@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { RecallPreferenceRow, RecallRule, RecallStats, RecallTask, SmartCalendarStats, WaitlistEntry } from "@shifoai/schemas";
 import { Button, Card, Field, Input } from "@shifoai/ui";
 import { AppShell } from "../../../components/app-shell";
+import { TodaySkeleton } from "../../../components/skeletons";
 import { FeatureGate } from "../../../components/feature-gate";
 import { useToast } from "../../../components/use-toast";
 import { formatUzs } from "../../../lib/format";
@@ -156,7 +157,7 @@ export default function RecallPage() {
         </div>
 
         {loading ? (
-          <Card><p>Yuklanmoqda…</p></Card>
+          <TodaySkeleton />
         ) : (
           <>
             <section className="shifo-kpis" aria-label="Recall ko'rsatkichlari">

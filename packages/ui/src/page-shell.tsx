@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BrandMark } from "./brand-mark.js";
 
 export function PageShell(props: {
   product: string;
@@ -20,7 +21,7 @@ export function PageShell(props: {
     >
       <header className="shifo-topbar">
         <div className="shifo-brand">
-          <span className="shifo-mark" aria-hidden="true" />
+          <BrandMark size={36} decorative />
           <div>
             <p style={{ margin: 0, color: "var(--shifo-muted)", fontSize: "0.78rem", fontWeight: 700 }}>
               {props.eyebrow}

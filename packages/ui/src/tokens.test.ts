@@ -57,3 +57,11 @@ it("exposes the design tokens as CSS variables on :root", () => {
   }
   expect(status.kelmadi.bg).toBe("#FEF3C7");
 });
+
+it("respects reduced motion for loaders and skeletons", () => {
+  expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+  expect(css).toContain(".shifo-skeleton");
+  expect(css).toContain(".shifo-brand-loader");
+  expect(css).toContain("#16447F");
+  expect(css).toContain("#29A566");
+});

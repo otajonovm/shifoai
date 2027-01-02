@@ -88,7 +88,7 @@ export function AppointmentCheckout({
             <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
               Bekor qilish
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" loading={busy}>
               Saqlash
             </Button>
           </div>

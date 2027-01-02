@@ -126,6 +126,10 @@ textarea {
   cursor: not-allowed;
 }
 
+.shifo-button-loading:disabled {
+  opacity: 0.88;
+}
+
 .shifo-button:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--primary) 30%, white);
   outline-offset: 2px;
@@ -2687,6 +2691,196 @@ textarea {
   .shifo-thread-actions {
     margin-left: 0;
     width: 100%;
+  }
+}
+
+/* Loading, skeletons, branded loader */
+.shifo-spinner {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: shifo-spin 0.7s linear infinite;
+  flex: none;
+}
+
+.shifo-skeleton {
+  display: block;
+  min-height: 12px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    #e7eef7 0%,
+    #f8fafc 42%,
+    #e3f5ea 50%,
+    #f8fafc 58%,
+    #e7eef7 100%
+  );
+  background-size: 220% 100%;
+  animation: shifo-shimmer 1.45s ease-in-out infinite;
+}
+
+.shifo-skeleton-circle {
+  border-radius: 50%;
+}
+
+.shifo-page-loader {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 16px;
+  padding: 24px;
+  background: var(--background);
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.shifo-page-loader p {
+  margin: 0;
+  font-weight: 500;
+}
+
+.shifo-page-loader-compact {
+  min-height: 240px;
+  background: transparent;
+}
+
+.shifo-brand-loader {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+}
+
+.shifo-page-loader-compact .shifo-brand-loader {
+  width: 84px;
+  height: 84px;
+}
+
+.shifo-brand-loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--primary) 16%, white);
+  border-top-color: var(--primary);
+  border-right-color: var(--accent);
+  animation: shifo-spin 1.15s linear infinite;
+}
+
+.shifo-brand-logo-animated {
+  animation: shifo-mark-pulse 1.7s ease-in-out infinite;
+}
+
+.shifo-brand-logo-animated .shifo-brand-person {
+  transform-origin: 64px 64px;
+  animation: shifo-person-bob 1.7s ease-in-out infinite;
+}
+
+.shifo-skel-stack {
+  display: grid;
+  gap: 12px;
+}
+
+.shifo-skel-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 72px;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+
+.shifo-skel-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.shifo-skel-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+
+.shifo-login-step {
+  display: grid;
+  gap: 16px;
+  animation: shifo-fade-up 220ms ease;
+}
+
+@keyframes shifo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes shifo-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes shifo-mark-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
+@keyframes shifo-person-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes shifo-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shifo-spinner,
+  .shifo-skeleton,
+  .shifo-brand-loader-ring,
+  .shifo-brand-logo-animated,
+  .shifo-brand-logo-animated .shifo-brand-person,
+  .shifo-login-step {
+    animation: none !important;
+  }
+
+  .shifo-skeleton {
+    background: #e7eef7;
+  }
+}
+
+@media (max-width: 1180px) {
+  .shifo-skel-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

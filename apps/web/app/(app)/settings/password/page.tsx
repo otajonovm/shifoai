@@ -83,7 +83,7 @@ export default function PasswordSettingsPage() {
             onChange={(event) => setConfirmPassword(event.target.value)}
           />
         </Field>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" loading={busy}>
           {busy ? "Saqlanmoqda…" : "Parolni o'zgartirish"}
         </Button>
       </form>

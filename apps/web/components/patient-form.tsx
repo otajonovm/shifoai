@@ -282,7 +282,7 @@ export function PatientForm({
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
             Bekor
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" loading={busy}>
             {mode === "create" ? "Saqlash" : "Yangilash"}
           </Button>
         </div>

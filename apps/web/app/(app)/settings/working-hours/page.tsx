@@ -6,6 +6,7 @@ import type { WorkingHoursDay } from "@shifoai/schemas";
 import { workingHoursUpdateSchema } from "@shifoai/schemas";
 import { ApiError } from "@shifoai/api-client";
 import { AppShell } from "../../../../components/app-shell";
+import { HoursSkeleton } from "../../../../components/skeletons";
 import { SettingsBack } from "../../../../components/settings-back";
 import { TimeSelect } from "../../../../components/time-select";
 import { useToast } from "../../../../components/use-toast";
@@ -43,6 +44,7 @@ export default function WorkingHoursPage() {
   );
   const [hoursError, setHoursError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     if (authLoading || !accessToken) {
@@ -59,6 +61,8 @@ export default function WorkingHoursPage() {
         if (!cancelled) {
           show("danger", "Ish vaqtini yuklab bo'lmadi.");
         }
+      } finally {
+        if (!cancelled) setLoaded(true);
       }
     })();
     return () => {
@@ -108,6 +112,9 @@ export default function WorkingHoursPage() {
         <SettingsBack />
         {toast}
         {hoursError ? <Alert tone="danger">{hoursError}</Alert> : null}
+        {!loaded ? (
+          <HoursSkeleton />
+        ) : (
         <form className="shifo-stack" onSubmit={saveHours} noValidate>
           {days.map((day, index) => {
             const weekdayName = WEEKDAYS[day.weekday - 1] ?? "";
@@ -187,10 +194,11 @@ export default function WorkingHoursPage() {
               </div>
             );
           })}
-          <Button type="submit" className="shifo-button-block" disabled={busy}>
+          <Button type="submit" className="shifo-button-block" loading={busy}>
             Ish vaqtini saqlash
           </Button>
         </form>
+        )}
       </div>
     </AppShell>
   );

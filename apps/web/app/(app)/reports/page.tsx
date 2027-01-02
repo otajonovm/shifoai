@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ReportsPeriod, ReportsSummary } from "@shifoai/schemas";
 import { Button, Card } from "@shifoai/ui";
 import { AppShell } from "../../../components/app-shell";
+import { ReportsSkeleton } from "../../../components/skeletons";
 import { FeatureGate } from "../../../components/feature-gate";
 import { useToast } from "../../../components/use-toast";
 import { formatTashkentDateCompact } from "../../../lib/date-uz";
@@ -100,6 +101,10 @@ export default function ReportsPage() {
           ))}
         </div>
 
+        {!summary ? (
+          <ReportsSkeleton />
+        ) : (
+          <>
         <section className="shifo-kpis shifo-report-kpis" aria-label="Hisobot ko'rsatkichlari">
           <Card className="shifo-kpi">
             <span className="shifo-kpi-label">Kassa (tushum)</span>
@@ -131,7 +136,7 @@ export default function ReportsPage() {
           <div className="shifo-card-head">
             <h2>Kunlik tushum</h2>
           </div>
-          {summary ? <DailyBars summary={summary} /> : <p className="shifo-muted">Yuklanmoqda…</p>}
+          <DailyBars summary={summary} />
         </Card>
 
         <Card>
@@ -177,7 +182,7 @@ export default function ReportsPage() {
                   <Button
                     type="button"
                     className="shifo-button-sm"
-                    disabled={busyId === item.appointmentId}
+                    loading={busyId === item.appointmentId}
                     onClick={() => void settle(item.appointmentId)}
                   >
                     To&apos;landi
@@ -187,6 +192,8 @@ export default function ReportsPage() {
             </ul>
           )}
         </Card>
+          </>
+        )}
       </div>
       </FeatureGate>
     </AppShell>
