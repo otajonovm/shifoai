@@ -124,7 +124,7 @@ suite("Appointments RLS + SLOT_CONFLICT", () => {
     const y = tomorrow.toLocaleDateString("en-CA", { timeZone: "Asia/Tashkent" });
     // pick a Monday-Saturday
     const dateYmd = y;
-    const slotStart = tashkentDateTime(dateYmd, "09:00").toISOString();
+    const slotStart = tashkentDateTime(dateYmd, "16:00").toISOString();
 
     const first = await service.create(CLINIC_A, ACTOR, {
       patientId,

@@ -56,7 +56,7 @@ Demo cabinet (local only): `doctor@shifoai.uz` / `Demo1234!`
 - Login: `/login`
 - Doctor App Shell: `/` (Bosh sahifa), `/calendar`, `/patients`, `/chats`, `/settings`
 - Telegram Mini App: `/tg`
-- Super Admin shell: `/admin` (`noindex, nofollow`)
+- Super Admin: `/admin` (`noindex, nofollow`). Sign in at `/admin/login`.
 
 ## Environment variables
 
@@ -110,7 +110,18 @@ pnpm admin link-telegram \
   --doctor-chat-id 123456789 \
   --business-connection-id biz_xxx \
   --bot-username my_clinic_bot
+
+# First Super Admin. Password comes only from the environment variable.
+SUPER_ADMIN_PASSWORD='choose-a-strong-password' \
+  pnpm admin create-super-admin \
+  --email admin@example.uz \
+  --password-env SUPER_ADMIN_PASSWORD \
+  --name "Super Admin"
 ```
+
+The first `/admin/login` asks for TOTP enrollment (QR + manual secret). Later logins need email, password, and a 6-digit TOTP code.
+
+Super Admin can turn product features on or off per clinic from Kabinet tafsiloti → Funksiyalar. Effective access is the clinic override, otherwise the tariff default. Disabled features return HTTP 403 and are skipped by the API, worker, and doctor bot.
 
 CSV/JSON columns: `slug`, `name`, `doctorName`, and `email` or `phone` (E.164). Each clinic gets the same default services and Mon–Sat hours as `create-clinic`.
 
@@ -145,7 +156,7 @@ Clinic users always have `clinicId`. Platform operators are rows in `platform_ad
 
 - `patients.phone_e164` is indexed and not unique.
 - Patient merges set `merged_into_id` and `merged_at`. Merged rows stay.
-- `audit_logs` is append-only. Actors are `doctor`, `ai`, `system`, `support`, or `cli_admin`.
+- `audit_logs` is append-only. Actors are `doctor`, `ai`, `system`, `support`, `cli_admin`, or `super_admin`.
 - `ai_runs` has no prompt or message text.
 - Clinic `slug` is unique and used by the admin CLI (never patient PII).
 

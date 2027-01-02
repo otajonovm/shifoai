@@ -9,6 +9,7 @@ import {
   Query,
   Inject,
   Logger,
+  Optional,
   Req,
   Res,
   NotFoundException,
@@ -30,6 +31,7 @@ import type { Request, Response } from "express";
 import { ConversationsService } from "../modules/conversations/conversations.service.js";
 import { DoctorBotService } from "../modules/doctor-bot/doctor-bot.service.js";
 import { readMetaAppConfig } from "../modules/channels/instagram-state.js";
+import { SystemEventsService } from "../admin/system-events.service.js";
 
 type RawBodyRequest = Request & { rawBody?: Buffer };
 
@@ -40,6 +42,7 @@ export class WebhooksController {
   constructor(
     @Inject(ConversationsService) private readonly conversations: ConversationsService,
     @Inject(DoctorBotService) private readonly doctorBot: DoctorBotService,
+    @Optional() @Inject(SystemEventsService) private readonly systemEvents?: SystemEventsService,
   ) {}
 
   @Post("telegram")
@@ -51,7 +54,22 @@ export class WebhooksController {
     if (!this.conversations.verifyTelegramSecret(secret)) {
       throw new UnauthorizedException("Invalid Telegram webhook secret");
     }
-    await this.conversations.handleTelegramWebhook(body);
+    try {
+      await this.conversations.handleTelegramWebhook(body);
+      await this.systemEvents?.record({
+        source: "telegram_webhook",
+        status: "success",
+        summary: "accepted",
+      });
+    } catch (error) {
+      await this.systemEvents?.record({
+        source: "telegram_webhook",
+        status: "error",
+        summary: error instanceof Error ? error.message : "handler_failed",
+        retryable: true,
+      });
+      throw error;
+    }
     return webhookAckSchema.parse({ accepted: true });
   }
 
@@ -65,7 +83,22 @@ export class WebhooksController {
     if (!this.conversations.verifyTelegramSecret(secret)) {
       throw new UnauthorizedException("Invalid Telegram webhook secret");
     }
-    await this.conversations.handleTelegramWebhook(body, clinicSlug);
+    try {
+      await this.conversations.handleTelegramWebhook(body, clinicSlug);
+      await this.systemEvents?.record({
+        source: "telegram_webhook",
+        status: "success",
+        summary: "accepted",
+      });
+    } catch (error) {
+      await this.systemEvents?.record({
+        source: "telegram_webhook",
+        status: "error",
+        summary: error instanceof Error ? error.message : "handler_failed",
+        retryable: true,
+      });
+      throw error;
+    }
     return webhookAckSchema.parse({ accepted: true });
   }
 

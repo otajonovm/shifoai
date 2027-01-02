@@ -117,6 +117,11 @@ async function writeCliAudit(
   }
 }
 
+export type AdminActor = {
+  actorType: "cli_admin" | "support" | "super_admin";
+  actorId: string;
+};
+
 export type CreateClinicInput = {
   slug: string;
   name: string;
@@ -124,7 +129,25 @@ export type CreateClinicInput = {
   ownerName?: string;
   phone?: string;
   passwordEnv?: string;
+  plan?: "trial" | "start" | "pro";
+  dailyAiUsdLimit?: number;
+  dailyAiRunLimit?: number;
+  actor?: AdminActor;
 };
+
+async function slugTaken(prisma: PrismaClient, slug: string): Promise<boolean> {
+  const rows = await prisma.$queryRaw<Array<{ taken: boolean }>>`
+    SELECT admin_clinic_slug_taken(${slug}) AS taken
+  `;
+  return Boolean(rows[0]?.taken);
+}
+
+async function ownerLoginTaken(prisma: PrismaClient, login: string): Promise<boolean> {
+  const rows = await prisma.$queryRaw<Array<{ taken: boolean }>>`
+    SELECT admin_owner_login_taken(${login}) AS taken
+  `;
+  return Boolean(rows[0]?.taken);
+}
 
 export async function createClinic(
   prisma: PrismaClient,
@@ -151,24 +174,27 @@ export async function createClinic(
     throw new Error("Invalid --phone: expected E.164 like +998901234567");
   }
 
-  const existingSlug = await prisma.clinic.findUnique({ where: { slug } });
-  if (existingSlug) {
+  if (await slugTaken(prisma, slug)) {
     throw new Error(`Clinic slug already exists: ${slug}`);
   }
 
-  if (ownerEmail) {
-    const existingEmail = await prisma.user.findFirst({
-      where: { email: ownerEmail },
-      select: { id: true },
-    });
-    if (existingEmail) {
-      throw new Error(`Owner email already exists: ${ownerEmail}`);
-    }
+  if (ownerEmail && (await ownerLoginTaken(prisma, ownerEmail))) {
+    throw new Error(`Owner email already exists: ${ownerEmail}`);
+  }
+  if (phone && (await ownerLoginTaken(prisma, phone))) {
+    throw new Error(`Owner phone already exists`);
   }
 
   const { password, generated } = resolvePassword(input.passwordEnv);
   const passwordHash = await hashPassword(password);
   const clinicId = clinicIdFromSlug(slug);
+  const actor = input.actor ?? { actorType: "cli_admin" as const, actorId: "CLI_ADMIN" };
+  const plan = input.plan ?? "trial";
+  const dailyAiUsdLimit = input.dailyAiUsdLimit ?? 5;
+  const dailyAiRunLimit = input.dailyAiRunLimit ?? 500;
+  const trialEndsAt =
+    plan === "trial" ? new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) : null;
+  const status = plan === "trial" ? "trial" : "active";
 
   await withClinic(prisma, clinicId, async (tx) => {
     await tx.clinic.create({
@@ -181,7 +207,11 @@ export async function createClinic(
         timezone: "Asia/Tashkent",
         slotBufferMinutes: 5,
         aiEnabled: true,
-        dailyAiRunLimit: 500,
+        dailyAiRunLimit,
+        dailyAiUsdLimit,
+        plan,
+        status,
+        trialEndsAt,
         notifyOnBooking: true,
         notifyOnHandoff: true,
         notifyOnEmergency: true,
@@ -229,8 +259,8 @@ export async function createClinic(
     await tx.auditLog.create({
       data: {
         clinicId,
-        actorType: "cli_admin",
-        actorId: "CLI_ADMIN",
+        actorType: actor.actorType,
+        actorId: actor.actorId,
         action: "clinic.create",
         entityType: "clinic",
         entityId: clinicId,
@@ -240,7 +270,9 @@ export async function createClinic(
           ownerEmail,
           ownerPhoneSet: Boolean(phone),
           aiEnabled: true,
-          dailyAiRunLimit: 500,
+          dailyAiRunLimit,
+          dailyAiUsdLimit,
+          plan,
           timezone: "Asia/Tashkent",
         },
       },
@@ -250,7 +282,7 @@ export async function createClinic(
   const lines = [
     `Created clinic slug=${slug} id=${clinicId}`,
     ownerEmail ? `Owner email=${ownerEmail}` : `Owner phone=${phone}`,
-    `AI enabled=true dailyAiRunLimit=500 timezone=Asia/Tashkent`,
+    `AI enabled=true dailyAiRunLimit=${dailyAiRunLimit} timezone=Asia/Tashkent`,
   ];
   if (generated) {
     lines.push(
@@ -576,5 +608,42 @@ export async function linkTelegram(
 
   return [
     `Linked Telegram for ${slug}: doctorChatId=${Boolean(input.doctorChatId)} businessConnection=${Boolean(input.businessConnectionId)} botUsername=${Boolean(input.botUsername)}`,
+  ];
+}
+
+export async function createSuperAdmin(
+  prisma: PrismaClient,
+  input: { email: string; passwordEnv: string; fullName?: string },
+): Promise<string[]> {
+  const email = emailSchema.parse(input.email);
+  const fullName = (input.fullName?.trim() || "Super Admin").slice(0, 120);
+  const password = process.env[input.passwordEnv];
+  if (!password || password.length < 8) {
+    throw new Error(
+      `Environment variable ${input.passwordEnv} is missing or shorter than 8 characters.`,
+    );
+  }
+
+  const existing = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM admin_lookup_by_email(${email})
+  `;
+  if (existing[0]) {
+    throw new Error(`Super admin already exists: ${email}`);
+  }
+
+  const passwordHash = await hashPassword(password);
+  await prisma.platformAdmin.create({
+    data: {
+      email,
+      fullName,
+      passwordHash,
+      totpSecretEnc: null,
+      totpEnabled: false,
+    },
+  });
+
+  return [
+    `Created super admin email=${email}`,
+    "TOTP enrollment happens on first /admin login. Password was read from the environment and not printed.",
   ];
 }

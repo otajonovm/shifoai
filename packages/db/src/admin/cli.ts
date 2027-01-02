@@ -11,6 +11,7 @@ import {
   createAdminPrisma,
   createClinic,
   createClinicsFromFile,
+  createSuperAdmin,
   linkTelegram,
   listClinics,
   setLimits,
@@ -32,6 +33,7 @@ Usage:
   pnpm admin unlock-user --email <email>
   pnpm admin link-telegram --slug <slug> [--doctor-chat-id <id>] \\
     [--business-connection-id <id>] [--bot-username <name>]
+  pnpm admin create-super-admin --email <email> --password-env SUPER_ADMIN_PASSWORD [--name "<Full Name>"]
 
 Privacy: never prints patient PII or chat message bodies (O'RQ-1125).
 Mutating commands write AuditLog with actorType=cli_admin.
@@ -96,6 +98,14 @@ export async function runAdminCli(
       }
       case "unlock-user": {
         lines = await unlockUser(prisma, requireString(flags, "email"));
+        break;
+      }
+      case "create-super-admin": {
+        lines = await createSuperAdmin(prisma, {
+          email: requireString(flags, "email"),
+          passwordEnv: requireString(flags, "password-env"),
+          fullName: optionalString(flags, "name"),
+        });
         break;
       }
       case "link-telegram": {

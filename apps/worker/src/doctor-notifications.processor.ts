@@ -8,7 +8,8 @@ import {
   webAppUrlFromEnv,
   type DoctorAlertEvent,
 } from "@shifoai/ai";
-import { withClinic, type ClinicTransaction, type PrismaClient } from "@shifoai/db";
+import { isFeatureEnabled, withClinic, type ClinicTransaction, type PrismaClient } from "@shifoai/db";
+import { featureTariffDefault, type ClinicPlan } from "@shifoai/schemas";
 import type { Job } from "bullmq";
 import { PRISMA } from "./prisma.js";
 import { QUEUE_NAMES } from "./queues.js";
@@ -41,6 +42,13 @@ export class DoctorNotificationsProcessor extends WorkerHost {
 
   async process(job: Job<DoctorNotificationJobData>): Promise<void> {
     const { deliveryId, clinicId, conversationId, appointmentId, eventType } = job.data;
+    const doctorBotOn = await isFeatureEnabled(this.prisma, clinicId, "doctor_bot", (plan) =>
+      featureTariffDefault("doctor_bot", plan as ClinicPlan),
+    );
+    if (!doctorBotOn) {
+      this.logger.log(JSON.stringify({ event: "doctor_bot_feature_disabled", clinicId }));
+      return;
+    }
     const row = await withClinic(this.prisma, clinicId, async (tx) => {
       const delivery = await tx.notificationDelivery.findFirst({
         where: { id: deliveryId, clinicId },

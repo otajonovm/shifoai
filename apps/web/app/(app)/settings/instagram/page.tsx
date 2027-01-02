@@ -6,6 +6,7 @@ import { ApiError } from "@shifoai/api-client";
 import type { InstagramConnection, InstagramConnectionTest } from "@shifoai/schemas";
 import { Alert, Badge, Button, Card, Modal, Switch } from "@shifoai/ui";
 import { AppShell } from "../../../../components/app-shell";
+import { FeatureGate } from "../../../../components/feature-gate";
 import { SettingsBack } from "../../../../components/settings-back";
 import { useToast } from "../../../../components/use-toast";
 import { useAuth } from "../../../../lib/auth-context";
@@ -166,6 +167,7 @@ export default function InstagramSettingsPage() {
 
   return (
     <AppShell title="Instagram">
+      <FeatureGate feature="instagram_channel">
       <div className="shifo-stack shifo-settings-page">
         <SettingsBack />
         {toast}
@@ -350,6 +352,7 @@ export default function InstagramSettingsPage() {
           </Button>
         </div>
       </Modal>
+      </FeatureGate>
     </AppShell>
   );
 }

@@ -11,7 +11,8 @@ import {
   webAppUrlFromEnv,
   type DigestType,
 } from "@shifoai/ai";
-import { withClinic, type PrismaClient } from "@shifoai/db";
+import { isFeatureEnabled, withClinic, type PrismaClient } from "@shifoai/db";
+import { featureTariffDefault, type ClinicPlan } from "@shifoai/schemas";
 
 export interface DigestTarget {
   clinic_id: string;
@@ -166,6 +167,10 @@ export async function sendDigestForTarget(
 ): Promise<"sent" | "skipped" | "failed" | "duplicate"> {
   const now = deps.now ?? new Date();
   const dateYmd = tashkentYmdNow(now);
+  const digestsOn = await isFeatureEnabled(deps.prisma, target.clinic_id, "daily_digests", (plan) =>
+    featureTariffDefault("daily_digests", plan as ClinicPlan),
+  );
+  if (!digestsOn) return "skipped";
   const claimed = await claimDigestDelivery(deps.prisma, {
     clinicId: target.clinic_id,
     userId: target.user_id,

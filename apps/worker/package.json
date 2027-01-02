@@ -19,6 +19,7 @@
     "@shifoai/channels": "workspace:*",
     "@shifoai/crypto": "workspace:*",
     "@shifoai/db": "workspace:*",
+    "@shifoai/schemas": "workspace:*",
     "bullmq": "6.7.15",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"

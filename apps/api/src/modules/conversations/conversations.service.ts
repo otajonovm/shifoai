@@ -53,6 +53,7 @@ import { bookingSourceForChannel } from "../appointments/booking-rules.js";
 import { within24h } from "./messaging-window.js";
 import { ChannelsService } from "../channels/channels.service.js";
 import { InstagramChannelService } from "../channels/instagram.service.js";
+import { FeaturesService } from "../../features/features.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 
 function recallResponseKind(text: string): "positive" | "negative" | "unclear" {
@@ -190,6 +191,7 @@ export class ConversationsService {
     @Inject(ChannelsService) private readonly channels: ChannelsService,
     @Optional() @Inject(AiStyleService) private readonly style?: AiStyleService,
     @Optional() @Inject(InstagramChannelService) private readonly instagram?: InstagramChannelService,
+    @Optional() @Inject(FeaturesService) private readonly features?: FeaturesService,
   ) {
     this.channel = createTelegramBusinessAdapterFromEnv();
     this.llm = ai.llm;
@@ -652,7 +654,10 @@ export class ConversationsService {
       messages?: Array<{ messageId: string; text: string }>;
     },
   ): Promise<{ accepted: true; duplicate?: boolean }> {
-    const skipAutomation = !(await this.instagram?.allowsAutomation(clinicId));
+    const channelAllows = Boolean(await this.instagram?.allowsAutomation(clinicId));
+    const instagramChannel = await this.features?.isEnabled(clinicId, "instagram_channel");
+    const aiInstagram = await this.features?.isEnabled(clinicId, "ai_instagram");
+    const skipAutomation = !channelAllows || instagramChannel === false || aiInstagram === false;
     const inboundParts = this.instagramInboundParts(event);
     const prepared = await withClinic(this.prisma, clinicId, async (tx) => {
       const existing = await tx.message.findMany({
@@ -834,10 +839,12 @@ export class ConversationsService {
       this.logger.warn(JSON.stringify({ event: "telegram_inbound_unresolved" }));
       return { accepted: true };
     }
-    const skipAutomation = !(await this.channels.allowsAutomation(
+    const channelAllows = await this.channels.allowsAutomation(
       clinicId,
       inbound.businessConnectionId ?? null,
-    ));
+    );
+    const aiTelegram = await this.features?.isEnabled(clinicId, "ai_telegram");
+    const skipAutomation = !channelAllows || aiTelegram === false;
     const chatId = inbound.externalChatId ?? inbound.externalUserId;
     const ownerTelegramId = await this.channels.resolveBusinessOwnerTelegramId(
       clinicId,
@@ -1137,17 +1144,34 @@ export class ConversationsService {
 
     const guard = await withClinic(this.prisma, params.clinicId, async (tx) => {
       const clinic = await tx.clinic.findFirstOrThrow({ where: { id: params.clinicId } });
-      const todayRunCount = await tx.aiRun.count({
-        where: {
-          clinicId: params.clinicId,
-          createdAt: { gte: startOfClinicDayUtc(saved.now, clinic.timezone || "Asia/Tashkent") },
-        },
-      });
+      const dayStart = startOfClinicDayUtc(saved.now, clinic.timezone || "Asia/Tashkent");
+      const monthStart = new Date(dayStart);
+      monthStart.setUTCDate(1);
+      const [todayRunCount, todayAgg, monthAgg] = await Promise.all([
+        tx.aiRun.count({
+          where: { clinicId: params.clinicId, createdAt: { gte: dayStart } },
+        }),
+        tx.aiRun.aggregate({
+          where: { clinicId: params.clinicId, createdAt: { gte: dayStart } },
+          _sum: { estimatedCostUsd: true, totalTokens: true },
+        }),
+        tx.aiRun.aggregate({
+          where: { clinicId: params.clinicId, createdAt: { gte: monthStart } },
+          _sum: { estimatedCostUsd: true },
+        }),
+      ]);
       return {
         decision: evaluateAiGuard({
           aiEnabled: clinic.aiEnabled,
           dailyAiRunLimit: clinic.dailyAiRunLimit,
           todayRunCount,
+          clinicSuspended: clinic.status === "suspended",
+          dailyAiUsdLimit: Number(clinic.dailyAiUsdLimit),
+          todayCostUsd: Number(todayAgg._sum.estimatedCostUsd ?? 0),
+          monthlyAiUsdLimit: Number(clinic.monthlyAiUsdLimit),
+          monthCostUsd: Number(monthAgg._sum.estimatedCostUsd ?? 0),
+          dailyAiTokenLimit: clinic.dailyAiTokenLimit,
+          todayTokens: todayAgg._sum.totalTokens ?? 0,
         }),
         clinicName: clinic.name,
       };

@@ -30,7 +30,7 @@ it("keeps clinic users separate from platform admins", () => {
   expect(user).toMatch(/clinicId\s+String\s+@map\("clinic_id"\)/);
   expect(user).not.toMatch(/clinicId\s+String\?/);
   expect(admin).not.toMatch(/clinicId/);
-  expect(admin).toMatch(/totpSecretEnc\s+String\s+@map\("totp_secret_enc"\)/);
+  expect(admin).toMatch(/totpSecretEnc\s+String\?\s+@map\("totp_secret_enc"\)/);
   expect(admin).toMatch(/totpEnabled\s+Boolean/);
   expect(admin).toMatch(/recoveryCodeHashes\s+String\[\]/);
   expect(schema).toContain('@@map("platform_admins")');
@@ -59,6 +59,12 @@ it("stores clinic AI controls, settings fields, and append-only audit rows", () 
   expect(clinic).toMatch(/aiEnabled\s+Boolean\s+@default\(true\)/);
   expect(clinic).toMatch(/dailyAiLimitUzs\s+Int\?/);
   expect(clinic).toMatch(/featureFlags\s+Json/);
+  expect(clinic).toMatch(/plan\s+ClinicPlan/);
+  expect(clinic).toMatch(/dailyAiUsdLimit\s+Decimal/);
+  expect(schema).toContain('@@map("system_events")');
+  expect(schema).toContain('@@map("admin_refresh_tokens")');
+  expect(schema).toContain('@@map("clinic_features")');
+  expect(modelBlock(schema, "ClinicFeature")).toMatch(/featureKey\s+String/);
   expect(service).toMatch(/durationMinutes\s+Int/);
   expect(service).toMatch(/priceUzs\s+Int/);
   expect(schema).toContain('@@map("services")');
@@ -68,7 +74,7 @@ it("stores clinic AI controls, settings fields, and append-only audit rows", () 
   expect(audit).toMatch(/actorType\s+AuditActorType/);
   expect(audit).not.toMatch(/updatedAt/);
   expect(schema).toMatch(
-    /enum AuditActorType \{[^}]*doctor[^}]*ai[^}]*system[^}]*support[^}]*cli_admin/,
+    /enum AuditActorType \{[^}]*doctor[^}]*ai[^}]*system[^}]*support[^}]*cli_admin[^}]*super_admin/,
   );
 });
 

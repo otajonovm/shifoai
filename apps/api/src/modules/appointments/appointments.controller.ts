@@ -23,6 +23,8 @@ import {
 } from "@shifoai/schemas";
 import { CurrentTenant, type TenantContext } from "../../auth/current-tenant.decorator.js";
 import { TenantGuard } from "../../auth/tenant.guard.js";
+import { FeatureGuard } from "../../features/feature.guard.js";
+import { RequireFeature } from "../../features/require-feature.decorator.js";
 import { ZodPipe } from "../../common/zod.pipe.js";
 import { AppointmentsService } from "./appointments.service.js";
 
@@ -98,6 +100,8 @@ export class AppointmentsController {
   }
 
   @Patch("appointments/:id/checkout")
+  @UseGuards(FeatureGuard)
+  @RequireFeature("checkout_payments")
   async checkout(
     @CurrentTenant() tenant: TenantContext,
     @Param("id") id: string,
@@ -109,6 +113,8 @@ export class AppointmentsController {
   }
 
   @Post("appointments/:id/settle-debt")
+  @UseGuards(FeatureGuard)
+  @RequireFeature("checkout_payments")
   async settleDebt(
     @CurrentTenant() tenant: TenantContext,
     @Param("id") id: string,

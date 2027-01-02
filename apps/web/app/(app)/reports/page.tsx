@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ReportsPeriod, ReportsSummary } from "@shifoai/schemas";
 import { Button, Card } from "@shifoai/ui";
 import { AppShell } from "../../../components/app-shell";
+import { FeatureGate } from "../../../components/feature-gate";
 import { useToast } from "../../../components/use-toast";
 import { formatTashkentDateCompact } from "../../../lib/date-uz";
 import { formatUzs } from "../../../lib/format";
@@ -78,6 +79,7 @@ export default function ReportsPage() {
 
   return (
     <AppShell title="Hisobotlar">
+      <FeatureGate feature="reports">
       {toast}
       <div className="shifo-stack">
         <div className="shifo-page-head">
@@ -186,6 +188,7 @@ export default function ReportsPage() {
           )}
         </Card>
       </div>
+      </FeatureGate>
     </AppShell>
   );
 }

@@ -13,11 +13,14 @@ import {
 import { assertAuthCsrf } from "../../auth/csrf.js";
 import { CurrentTenant, type TenantContext } from "../../auth/current-tenant.decorator.js";
 import { TenantGuard } from "../../auth/tenant.guard.js";
+import { FeatureGuard } from "../../features/feature.guard.js";
+import { RequireFeature } from "../../features/require-feature.decorator.js";
 import { ZodPipe } from "../../common/zod.pipe.js";
 import { AiStyleService } from "./ai-style.service.js";
 
 @Controller("settings/ai-style")
-@UseGuards(TenantGuard)
+@UseGuards(TenantGuard, FeatureGuard)
+@RequireFeature("ai_style_learning")
 export class AiStyleController {
   constructor(private readonly style: AiStyleService) {}
 

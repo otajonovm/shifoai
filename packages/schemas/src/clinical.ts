@@ -6,6 +6,7 @@ export const auditActorTypeSchema = z.enum([
   "system",
   "support",
   "cli_admin",
+  "super_admin",
 ]);
 export type AuditActorType = z.infer<typeof auditActorTypeSchema>;
 
