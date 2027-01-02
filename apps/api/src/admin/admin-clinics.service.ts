@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -225,6 +226,15 @@ export class AdminClinicsService {
         login: created.ownerEmail ?? created.ownerPhone ?? login,
         oneTimePassword,
       };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (message.includes("already exists") || message.includes("Owner phone already exists")) {
+        throw new ConflictException("Bu telefon, email yoki kabinet nomi allaqachon band.");
+      }
+      if (message.includes("slug") || message.includes("E.164") || message.includes("email")) {
+        throw new BadRequestException("Kabinet ma'lumotlari noto'g'ri. Telefon yoki emailni tekshiring.");
+      }
+      throw error;
     } finally {
       delete process.env[passwordEnv];
     }

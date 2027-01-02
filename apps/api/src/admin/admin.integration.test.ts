@@ -116,6 +116,14 @@ suite("super admin auth and clinic ops", () => {
     clinicId = created.clinicId;
     expect(created.oneTimePassword.length).toBeGreaterThanOrEqual(8);
     expect(JSON.stringify(created)).not.toMatch(/patient|medicalNotes/i);
+    await expect(
+      clinics.create(adminId, {
+        doctorName: "Dr. Duplicate",
+        clinicName: "Duplicate Clinic",
+        login: "+998901234567",
+        plan: "trial",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
 
     const updated = await clinics.update(adminId, clinicId, {
       aiEnabled: false,

@@ -9,13 +9,18 @@ import { AdminBadge, AdminShell } from "../../../components/admin-shell";
 import { useAdminAuth } from "../../../lib/admin-auth";
 
 function formatWhen(iso: string): string {
-  return new Intl.DateTimeFormat("uz-UZ", {
+  const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Tashkent",
-    day: "numeric",
-    month: "short",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  }).format(new Date(iso));
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("day")}.${value("month")}.${value("year")} ${value("hour")}:${value("minute")}`;
 }
 
 export default function AdminSystemPage() {
@@ -104,6 +109,13 @@ export default function AdminSystemPage() {
             </tr>
           </thead>
           <tbody>
+            {data && data.recentErrors.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="admin-muted">
+                  Texnik xatolar yo‘q.
+                </td>
+              </tr>
+            ) : null}
             {(data?.recentErrors ?? []).map((row) => (
               <tr key={row.id}>
                 <td>{formatWhen(row.createdAt)}</td>
@@ -153,6 +165,13 @@ export default function AdminSystemPage() {
             </tr>
           </thead>
           <tbody>
+            {data && data.recentAudit.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="admin-muted">
+                  Support audit yozuvlari yo‘q.
+                </td>
+              </tr>
+            ) : null}
             {(data?.recentAudit ?? []).map((row) => (
               <tr key={row.id}>
                 <td>{formatWhen(row.createdAt)}</td>
