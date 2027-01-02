@@ -10,7 +10,8 @@ import {
 } from "@nestjs/common";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { doctorBotTokenFromEnv } from "@shifoai/ai";
-import { withClinic, type PrismaClient } from "@shifoai/db";
+import { isFeatureEnabled, withClinic, type PrismaClient } from "@shifoai/db";
+import { featureTariffDefault, type ClinicPlan } from "@shifoai/schemas";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   REFRESH_COOKIE_POLICY,
@@ -331,6 +332,12 @@ export class AuthService {
     }
     if (user.telegramUserId === null || user.telegramUserId !== BigInt(telegramUserId)) {
       throw new ForbiddenException(TELEGRAM_UNLINKED_MESSAGE);
+    }
+    const miniApp = await isFeatureEnabled(this.prisma, user.clinicId, "mini_app", (plan) =>
+      featureTariffDefault("mini_app", plan as ClinicPlan),
+    );
+    if (!miniApp) {
+      throw new ForbiddenException("Bu funksiya ushbu kabinet uchun o‘chirilgan.");
     }
 
     const access = await this.jwt.signTenantAccess({

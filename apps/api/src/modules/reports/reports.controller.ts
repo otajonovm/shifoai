@@ -6,10 +6,13 @@ import {
 } from "@shifoai/schemas";
 import { CurrentTenant, type TenantContext } from "../../auth/current-tenant.decorator.js";
 import { TenantGuard } from "../../auth/tenant.guard.js";
+import { FeatureGuard } from "../../features/feature.guard.js";
+import { RequireFeature } from "../../features/require-feature.decorator.js";
 import { ReportsService } from "./reports.service.js";
 
 @Controller("reports")
-@UseGuards(TenantGuard)
+@UseGuards(TenantGuard, FeatureGuard)
+@RequireFeature("reports")
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 

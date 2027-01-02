@@ -11,10 +11,13 @@ import {
 } from "@shifoai/schemas";
 import { CurrentTenant, type TenantContext } from "../../auth/current-tenant.decorator.js";
 import { TenantGuard } from "../../auth/tenant.guard.js";
+import { FeatureGuard } from "../../features/feature.guard.js";
+import { RequireFeature } from "../../features/require-feature.decorator.js";
 import { DoctorBotService } from "./doctor-bot.service.js";
 
 @Controller("notifications/doctor-bot")
-@UseGuards(TenantGuard)
+@UseGuards(TenantGuard, FeatureGuard)
+@RequireFeature("doctor_bot")
 export class DoctorBotController {
   constructor(private readonly doctorBot: DoctorBotService) {}
 

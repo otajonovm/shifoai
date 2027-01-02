@@ -5,6 +5,7 @@ import {
   adminJwtPayloadSchema,
   parseAccessTokenClaims,
   PASSWORD_HASH_ALGORITHM,
+  ADMIN_REFRESH_COOKIE_POLICY,
   REFRESH_COOKIE_POLICY,
   TELEGRAM_INIT_DATA_MAX_AGE_SECONDS,
   tenantAccessClaims,
@@ -96,5 +97,17 @@ describe("access token claims", () => {
       sameSite: "strict",
       path: "/api/v1/auth",
     });
+  });
+
+  it("scopes the admin refresh cookie separately from the tenant cookie", () => {
+    expect(ADMIN_REFRESH_COOKIE_POLICY).toEqual({
+      name: "shifo_admin_refresh",
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/api/v1/admin/auth",
+    });
+    expect(ADMIN_REFRESH_COOKIE_POLICY.name).not.toBe(REFRESH_COOKIE_POLICY.name);
+    expect(ADMIN_REFRESH_COOKIE_POLICY.path).not.toBe(REFRESH_COOKIE_POLICY.path);
   });
 });

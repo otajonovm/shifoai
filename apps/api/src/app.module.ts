@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AdminModule } from "./admin/admin.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { PrismaModule } from "./common/prisma.module.js";
 import { HealthController } from "./health/health.controller.js";
@@ -8,6 +9,7 @@ import { AppointmentsModule } from "./modules/appointments/appointments.module.j
 import { ChannelsModule } from "./modules/channels/channels.module.js";
 import { ClinicModule } from "./modules/clinic/clinic.module.js";
 import { ConversationsModule } from "./modules/conversations/conversations.module.js";
+import { FeaturesModule } from "./features/features.module.js";
 import { DraftsModule } from "./modules/drafts/drafts.module.js";
 import { DoctorBotModule } from "./modules/doctor-bot/doctor-bot.module.js";
 import { NotificationsModule } from "./modules/notifications/notifications.module.js";
@@ -21,6 +23,8 @@ import { WebhooksController } from "./webhooks/webhooks.controller.js";
   imports: [
     PrismaModule,
     AuthModule,
+    AdminModule,
+    FeaturesModule,
     ClinicModule,
     PatientsModule,
     AppointmentsModule,

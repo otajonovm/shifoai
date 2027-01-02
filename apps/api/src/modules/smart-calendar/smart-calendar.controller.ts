@@ -20,11 +20,14 @@ import {
 } from "@shifoai/schemas";
 import { CurrentTenant, type TenantContext } from "../../auth/current-tenant.decorator.js";
 import { TenantGuard } from "../../auth/tenant.guard.js";
+import { FeatureGuard } from "../../features/feature.guard.js";
+import { RequireFeature } from "../../features/require-feature.decorator.js";
 import { ZodPipe } from "../../common/zod.pipe.js";
 import { SmartCalendarService } from "./smart-calendar.service.js";
 
 @Controller("smart-calendar")
-@UseGuards(TenantGuard)
+@UseGuards(TenantGuard, FeatureGuard)
+@RequireFeature("smart_calendar")
 export class SmartCalendarController {
   constructor(private readonly smart: SmartCalendarService) {}
 

@@ -50,6 +50,12 @@ const TELEGRAM_NAV: NavEntry[] = [
   { href: "/settings", label: "Sozlamalar", icon: Settings },
 ];
 
+function featureAllows(href: string, features: Record<string, boolean>): boolean {
+  if (href === "/reports") return features.reports !== false;
+  if (href === "/recall") return features.recall !== false;
+  return true;
+}
+
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") {
     return pathname === "/";
@@ -96,14 +102,24 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, telegram } = useAuth();
-  const nav = telegram ? TELEGRAM_NAV : BOTTOM_NAV;
+  const { user, loading, telegram, api } = useAuth();
+  const [features, setFeatures] = useState<Record<string, boolean>>({});
+  const nav = (telegram ? TELEGRAM_NAV : BOTTOM_NAV).filter((item) => featureAllows(item.href, features));
 
   useEffect(() => {
     if (!loading && !user && !telegram) {
       router.replace("/login");
     }
   }, [loading, user, router, telegram]);
+
+  useEffect(() => {
+    if (!user) return;
+    void api.getClinicFeatures().then((result) => {
+      const next: Record<string, boolean> = {};
+      for (const feature of result.features) next[feature.key] = feature.enabled;
+      setFeatures(next);
+    }).catch(() => undefined);
+  }, [api, user]);
 
   if (loading || !user) {
     return (
@@ -119,7 +135,7 @@ export function AppShell({
       <aside className="shifo-sidebar">
         <BrandLogo markSize={32} />
         <nav className="shifo-nav" aria-label="Asosiy menyu">
-          {SIDEBAR_NAV.map(({ href, label, icon: Icon }) => (
+          {SIDEBAR_NAV.filter((item) => featureAllows(item.href, features)).map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}

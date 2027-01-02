@@ -81,6 +81,10 @@ function createHarness(options: {
     timezone: "Asia/Tashkent",
     aiEnabled: true,
     dailyAiRunLimit: 500,
+    status: "active",
+    dailyAiUsdLimit: 5,
+    monthlyAiUsdLimit: 50,
+    dailyAiTokenLimit: 500000,
   };
   const conversation = {
     id: "conv_1",
@@ -134,7 +138,14 @@ function createHarness(options: {
       ],
     },
     workingHours: { findMany: async () => [] },
-    aiRun: { count: async () => 0, create: async ({ data }: { data: unknown }) => data },
+    aiRun: {
+      count: async () => 0,
+      aggregate: async () => ({
+        _sum: { estimatedCostUsd: 0, totalTokens: 0 },
+        _count: { _all: 0 },
+      }),
+      create: async ({ data }: { data: unknown }) => data,
+    },
   };
   const prisma = {
     $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),

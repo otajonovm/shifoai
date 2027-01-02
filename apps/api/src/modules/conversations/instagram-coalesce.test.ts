@@ -32,6 +32,10 @@ function createHarness(options: {
     timezone: "Asia/Tashkent",
     aiEnabled: true,
     dailyAiRunLimit: 500,
+    status: "active",
+    dailyAiUsdLimit: 5,
+    monthlyAiUsdLimit: 50,
+    dailyAiTokenLimit: 500000,
   };
 
   const tx = {
@@ -144,6 +148,10 @@ function createHarness(options: {
     },
     aiRun: {
       count: async () => 0,
+      aggregate: async () => ({
+        _sum: { estimatedCostUsd: 0, totalTokens: 0 },
+        _count: { _all: 0 },
+      }),
       create: async ({ data }: { data: Record<string, unknown> }) => data,
     },
   };

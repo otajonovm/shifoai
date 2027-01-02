@@ -1,7 +1,8 @@
 import { InjectQueue, Processor, WorkerHost } from "@nestjs/bullmq";
 import { Inject, type OnModuleInit } from "@nestjs/common";
 import type { Queue } from "bullmq";
-import { withClinic, type ClinicTransaction, type PrismaClient } from "@shifoai/db";
+import { isFeatureEnabled, withClinic, type ClinicTransaction, type PrismaClient } from "@shifoai/db";
+import { featureTariffDefault, type ClinicPlan } from "@shifoai/schemas";
 import type { Job } from "bullmq";
 import { createHash, randomBytes } from "node:crypto";
 import { PRISMA } from "./prisma.js";
@@ -112,6 +113,15 @@ export class RecallSmartCalendarProcessor extends WorkerHost implements OnModule
   }
 
   private async processClinic(clinicId: string): Promise<void> {
+    const recallOn = await isFeatureEnabled(this.prisma, clinicId, "recall", (plan) =>
+      featureTariffDefault("recall", plan as ClinicPlan),
+    );
+    const smartOn = await isFeatureEnabled(this.prisma, clinicId, "smart_calendar", (plan) =>
+      featureTariffDefault("smart_calendar", plan as ClinicPlan),
+    );
+    if (!recallOn && !smartOn) {
+      return;
+    }
     const deliveries = await withClinic(this.prisma, clinicId, async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${clinicId}))`;
       const now = new Date();
@@ -346,7 +356,10 @@ export class RecallSmartCalendarProcessor extends WorkerHost implements OnModule
         });
       }
 
-      return { offerDeliveries, recallDeliveries };
+      return {
+        offerDeliveries: smartOn ? offerDeliveries : [],
+        recallDeliveries: recallOn ? recallDeliveries : [],
+      };
     });
 
     for (const delivery of deliveries.offerDeliveries) {

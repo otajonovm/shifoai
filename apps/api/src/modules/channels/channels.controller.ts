@@ -13,11 +13,14 @@ import {
 import { assertAuthCsrf } from "../../auth/csrf.js";
 import { CurrentTenant, type TenantContext } from "../../auth/current-tenant.decorator.js";
 import { TenantGuard } from "../../auth/tenant.guard.js";
+import { FeatureGuard } from "../../features/feature.guard.js";
+import { RequireFeature } from "../../features/require-feature.decorator.js";
 import { ZodPipe } from "../../common/zod.pipe.js";
 import { ChannelsService } from "./channels.service.js";
 
 @Controller("channels")
-@UseGuards(TenantGuard)
+@UseGuards(TenantGuard, FeatureGuard)
+@RequireFeature("telegram_channel")
 export class ChannelsController {
   constructor(private readonly channels: ChannelsService) {}
 

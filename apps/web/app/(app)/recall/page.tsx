@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { RecallPreferenceRow, RecallRule, RecallStats, RecallTask, SmartCalendarStats, WaitlistEntry } from "@shifoai/schemas";
 import { Button, Card, Field, Input } from "@shifoai/ui";
 import { AppShell } from "../../../components/app-shell";
+import { FeatureGate } from "../../../components/feature-gate";
 import { useToast } from "../../../components/use-toast";
 import { formatUzs } from "../../../lib/format";
 import { useAuth } from "../../../lib/auth-context";
@@ -146,6 +147,7 @@ export default function RecallPage() {
 
   return (
     <AppShell title="Recall">
+      <FeatureGate feature="recall">
       {toast}
       <div className="shifo-stack">
         <div className="shifo-page-head">
@@ -318,6 +320,7 @@ export default function RecallPage() {
           </>
         )}
       </div>
+      </FeatureGate>
     </AppShell>
   );
 }

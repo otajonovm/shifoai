@@ -6,6 +6,7 @@ import { ApiError } from "@shifoai/api-client";
 import type { AiStyleSettings } from "@shifoai/schemas";
 import { Alert, Badge, Button, Card, Field, Input, Switch, Textarea } from "@shifoai/ui";
 import { AppShell } from "../../../../components/app-shell";
+import { FeatureGate } from "../../../../components/feature-gate";
 import { SettingsBack } from "../../../../components/settings-back";
 import { useToast } from "../../../../components/use-toast";
 import { useAuth } from "../../../../lib/auth-context";
@@ -101,6 +102,7 @@ export default function AiStyleSettingsPage() {
 
   return (
     <AppShell title="Shifokor uslubi">
+      <FeatureGate feature="ai_style_learning">
       <div className="shifo-stack shifo-settings-page">
         <SettingsBack />
         {toast}
@@ -295,6 +297,7 @@ export default function AiStyleSettingsPage() {
           </>
         )}
       </div>
+      </FeatureGate>
     </AppShell>
   );
 }

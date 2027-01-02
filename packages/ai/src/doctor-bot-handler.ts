@@ -1,5 +1,10 @@
-import { withClinic, type PrismaClient } from "@shifoai/db";
-import type { DoctorCommandParse } from "@shifoai/schemas";
+import { isFeatureEnabled, withClinic, type PrismaClient } from "@shifoai/db";
+import {
+  FEATURE_DISABLED_MESSAGE,
+  featureTariffDefault,
+  type ClinicPlan,
+  type DoctorCommandParse,
+} from "@shifoai/schemas";
 import {
   doctorVoiceAttachment,
   DOCTOR_VOICE_MAX_BYTES,
@@ -150,6 +155,16 @@ export async function handleDoctorBotUpdate(params: {
       await send(chatId, UNLINKED_DOCTOR_PROMPT);
       return;
     }
+    const todayCommandsOn = await isFeatureEnabled(
+      params.prisma,
+      doctor.clinic_id,
+      "doctor_voice_commands",
+      (plan) => featureTariffDefault("doctor_voice_commands", plan as ClinicPlan),
+    );
+    if (!todayCommandsOn) {
+      await send(chatId, FEATURE_DISABLED_MESSAGE);
+      return;
+    }
     const { from, to } = tashkentDayBounds(tashkentYmd(params.now));
     const lines = await withClinic(params.prisma, doctor.clinic_id, async (tx) => {
       const rows = await tx.appointment.findMany({
@@ -180,6 +195,16 @@ export async function handleDoctorBotUpdate(params: {
   const doctor = await resolveDoctor(params.prisma, telegramUserId);
   if (!doctor) {
     await send(chatId, UNLINKED_DOCTOR_PROMPT);
+    return;
+  }
+  const commandsOn = await isFeatureEnabled(
+    params.prisma,
+    doctor.clinic_id,
+    "doctor_voice_commands",
+    (plan) => featureTariffDefault("doctor_voice_commands", plan as ClinicPlan),
+  );
+  if (!commandsOn) {
+    await send(chatId, FEATURE_DISABLED_MESSAGE);
     return;
   }
 

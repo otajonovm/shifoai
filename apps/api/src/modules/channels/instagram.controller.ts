@@ -25,6 +25,8 @@ import {
 import { assertAuthCsrf } from "../../auth/csrf.js";
 import { CurrentTenant, type TenantContext } from "../../auth/current-tenant.decorator.js";
 import { TenantGuard } from "../../auth/tenant.guard.js";
+import { FeatureGuard } from "../../features/feature.guard.js";
+import { RequireFeature } from "../../features/require-feature.decorator.js";
 import { ZodPipe } from "../../common/zod.pipe.js";
 import { InstagramChannelService } from "./instagram.service.js";
 
@@ -44,19 +46,22 @@ export class InstagramChannelsController {
   }
 
   @Get("status")
-  @UseGuards(TenantGuard)
+  @UseGuards(TenantGuard, FeatureGuard)
+  @RequireFeature("instagram_channel")
   async status(@CurrentTenant() tenant: TenantContext): Promise<InstagramConnection> {
     return instagramConnectionSchema.parse(await this.instagram.getStatus(tenant.clinicId));
   }
 
   @Get("connect-url")
-  @UseGuards(TenantGuard)
+  @UseGuards(TenantGuard, FeatureGuard)
+  @RequireFeature("instagram_channel")
   connectUrl(@CurrentTenant() tenant: TenantContext): InstagramConnectUrl {
     return instagramConnectUrlSchema.parse(this.instagram.createConnectUrl(tenant.clinicId));
   }
 
   @Patch("toggle")
-  @UseGuards(TenantGuard)
+  @UseGuards(TenantGuard, FeatureGuard)
+  @RequireFeature("instagram_channel")
   async toggle(
     @CurrentTenant() tenant: TenantContext,
     @Req() req: Request,
@@ -69,7 +74,8 @@ export class InstagramChannelsController {
   }
 
   @Post("test")
-  @UseGuards(TenantGuard)
+  @UseGuards(TenantGuard, FeatureGuard)
+  @RequireFeature("instagram_channel")
   async test(
     @CurrentTenant() tenant: TenantContext,
     @Req() req: Request,
@@ -79,7 +85,8 @@ export class InstagramChannelsController {
   }
 
   @Delete()
-  @UseGuards(TenantGuard)
+  @UseGuards(TenantGuard, FeatureGuard)
+  @RequireFeature("instagram_channel")
   async disconnect(
     @CurrentTenant() tenant: TenantContext,
     @Req() req: Request,

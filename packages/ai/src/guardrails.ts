@@ -1,4 +1,10 @@
-export type AiGuardBlockReason = "AI_DISABLED" | "DAILY_LIMIT";
+export type AiGuardBlockReason =
+  | "AI_DISABLED"
+  | "DAILY_LIMIT"
+  | "DAILY_USD_LIMIT"
+  | "MONTHLY_USD_LIMIT"
+  | "DAILY_TOKEN_LIMIT"
+  | "CLINIC_SUSPENDED";
 
 export type AiGuardDecision =
   | { allowed: true }
@@ -9,12 +15,43 @@ export function evaluateAiGuard(params: {
   aiEnabled: boolean;
   dailyAiRunLimit: number;
   todayRunCount: number;
+  clinicSuspended?: boolean;
+  dailyAiUsdLimit?: number;
+  todayCostUsd?: number;
+  monthlyAiUsdLimit?: number;
+  monthCostUsd?: number;
+  dailyAiTokenLimit?: number;
+  todayTokens?: number;
 }): AiGuardDecision {
+  if (params.clinicSuspended) {
+    return { allowed: false, reason: "CLINIC_SUSPENDED", errorCode: "CLINIC_SUSPENDED" };
+  }
   if (!params.aiEnabled) {
     return { allowed: false, reason: "AI_DISABLED", errorCode: "AI_DISABLED" };
   }
   if (params.todayRunCount >= Math.max(0, params.dailyAiRunLimit)) {
     return { allowed: false, reason: "DAILY_LIMIT", errorCode: "DAILY_AI_RUN_LIMIT" };
+  }
+  if (
+    params.dailyAiUsdLimit !== undefined &&
+    params.todayCostUsd !== undefined &&
+    params.todayCostUsd >= Math.max(0, params.dailyAiUsdLimit)
+  ) {
+    return { allowed: false, reason: "DAILY_USD_LIMIT", errorCode: "DAILY_AI_USD_LIMIT" };
+  }
+  if (
+    params.monthlyAiUsdLimit !== undefined &&
+    params.monthCostUsd !== undefined &&
+    params.monthCostUsd >= Math.max(0, params.monthlyAiUsdLimit)
+  ) {
+    return { allowed: false, reason: "MONTHLY_USD_LIMIT", errorCode: "MONTHLY_AI_USD_LIMIT" };
+  }
+  if (
+    params.dailyAiTokenLimit !== undefined &&
+    params.todayTokens !== undefined &&
+    params.todayTokens >= Math.max(0, params.dailyAiTokenLimit)
+  ) {
+    return { allowed: false, reason: "DAILY_TOKEN_LIMIT", errorCode: "DAILY_AI_TOKEN_LIMIT" };
   }
   return { allowed: true };
 }

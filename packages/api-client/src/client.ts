@@ -144,6 +144,45 @@ import {
   reportsSummarySchema,
   type ReportsSummary,
   type ReportsSummaryQuery,
+  adminClinicDetailSchema,
+  adminFeatureResetSchema,
+  adminFeatureUpdateSchema,
+  clinicFeaturesResponseSchema,
+  adminClinicListResponseSchema,
+  adminClinicUpdateRequestSchema,
+  adminCreateClinicRequestSchema,
+  adminCreateClinicResponseSchema,
+  adminEnrollStartRequestSchema,
+  adminEnrollStartResponseSchema,
+  adminMeResponseSchema,
+  adminPasswordLoginRequestSchema,
+  adminPasswordLoginResponseSchema,
+  adminRetryJobRequestSchema,
+  adminSessionSchema,
+  adminSupportRequestSchema,
+  adminSupportResponseSchema,
+  adminSystemStatusSchema,
+  adminTotpRequestSchema,
+  type AdminClinicDetail,
+  type AdminFeatureReset,
+  type AdminFeatureUpdate,
+  type ClinicFeaturesResponse,
+  type AdminClinicListQuery,
+  type AdminClinicListResponse,
+  type AdminClinicUpdateRequest,
+  type AdminCreateClinicRequest,
+  type AdminCreateClinicResponse,
+  type AdminEnrollStartRequest,
+  type AdminEnrollStartResponse,
+  type AdminMeResponse,
+  type AdminPasswordLoginRequest,
+  type AdminPasswordLoginResponse,
+  type AdminRetryJobRequest,
+  type AdminSession,
+  type AdminSupportRequest,
+  type AdminSupportResponse,
+  type AdminSystemStatus,
+  type AdminTotpRequest,
   type RecallTask,
   type RecallTaskCreate,
   type RecallTaskAction,
@@ -225,6 +264,130 @@ export class ApiClient {
     );
   }
 
+  async adminLogin(body: AdminPasswordLoginRequest): Promise<AdminPasswordLoginResponse> {
+    return this.request(
+      "POST",
+      "/api/v1/admin/auth/login",
+      adminPasswordLoginResponseSchema,
+      adminPasswordLoginRequestSchema.parse(body),
+    );
+  }
+
+  async adminTotp(body: AdminTotpRequest): Promise<AdminSession> {
+    return this.request(
+      "POST",
+      "/api/v1/admin/auth/totp",
+      adminSessionSchema,
+      adminTotpRequestSchema.parse(body),
+    );
+  }
+
+  async adminEnrollStart(body: AdminEnrollStartRequest): Promise<AdminEnrollStartResponse> {
+    return this.request(
+      "POST",
+      "/api/v1/admin/auth/enroll/start",
+      adminEnrollStartResponseSchema,
+      adminEnrollStartRequestSchema.parse(body),
+    );
+  }
+
+  async adminEnrollConfirm(body: AdminTotpRequest): Promise<AdminSession> {
+    return this.request(
+      "POST",
+      "/api/v1/admin/auth/enroll/confirm",
+      adminSessionSchema,
+      adminTotpRequestSchema.parse(body),
+    );
+  }
+
+  async adminRefresh(): Promise<AdminSession> {
+    return this.request("POST", "/api/v1/admin/auth/refresh", adminSessionSchema);
+  }
+
+  async adminLogout(): Promise<{ ok: true }> {
+    return this.request("POST", "/api/v1/admin/auth/logout", authLogoutResponseSchema);
+  }
+
+  async adminMe(): Promise<AdminMeResponse> {
+    return this.request("GET", "/api/v1/admin/auth/me", adminMeResponseSchema);
+  }
+
+  async adminListClinics(query: AdminClinicListQuery = {}): Promise<AdminClinicListResponse> {
+    const params = new URLSearchParams();
+    if (query.q) params.set("q", query.q);
+    if (query.filter) params.set("filter", query.filter);
+    if (query.page) params.set("page", String(query.page));
+    if (query.pageSize) params.set("pageSize", String(query.pageSize));
+    const suffix = params.toString() ? `?${params}` : "";
+    return this.request("GET", `/api/v1/admin/clinics${suffix}`, adminClinicListResponseSchema);
+  }
+
+  async adminCreateClinic(body: AdminCreateClinicRequest): Promise<AdminCreateClinicResponse> {
+    return this.request(
+      "POST",
+      "/api/v1/admin/clinics",
+      adminCreateClinicResponseSchema,
+      adminCreateClinicRequestSchema.parse(body),
+    );
+  }
+
+  async adminGetClinic(id: string): Promise<AdminClinicDetail> {
+    return this.request(
+      "GET",
+      `/api/v1/admin/clinics/${encodeURIComponent(id)}`,
+      adminClinicDetailSchema,
+    );
+  }
+
+  async adminSetClinicFeature(id: string, body: AdminFeatureUpdate): Promise<AdminClinicDetail> {
+    return this.request(
+      "POST",
+      `/api/v1/admin/clinics/${encodeURIComponent(id)}/features`,
+      adminClinicDetailSchema,
+      adminFeatureUpdateSchema.parse(body),
+    );
+  }
+
+  async adminResetClinicFeature(id: string, body: AdminFeatureReset): Promise<AdminClinicDetail> {
+    return this.request(
+      "POST",
+      `/api/v1/admin/clinics/${encodeURIComponent(id)}/features/reset`,
+      adminClinicDetailSchema,
+      adminFeatureResetSchema.parse(body),
+    );
+  }
+
+  async adminUpdateClinic(id: string, body: AdminClinicUpdateRequest): Promise<AdminClinicDetail> {
+    return this.request(
+      "PATCH",
+      `/api/v1/admin/clinics/${encodeURIComponent(id)}`,
+      adminClinicDetailSchema,
+      adminClinicUpdateRequestSchema.parse(body),
+    );
+  }
+
+  async adminSupport(id: string, body: AdminSupportRequest): Promise<AdminSupportResponse> {
+    return this.request(
+      "POST",
+      `/api/v1/admin/clinics/${encodeURIComponent(id)}/support`,
+      adminSupportResponseSchema,
+      adminSupportRequestSchema.parse(body),
+    );
+  }
+
+  async adminSystemStatus(): Promise<AdminSystemStatus> {
+    return this.request("GET", "/api/v1/admin/system", adminSystemStatusSchema);
+  }
+
+  async adminRetryJob(body: AdminRetryJobRequest): Promise<{ ok: true }> {
+    return this.request(
+      "POST",
+      "/api/v1/admin/system/retry",
+      authLogoutResponseSchema,
+      adminRetryJobRequestSchema.parse(body),
+    );
+  }
+
   async telegramWebApp(body: TelegramWebAppAuthRequest): Promise<TelegramWebAppAuthResponse> {
     const payload = telegramWebAppAuthRequestSchema.parse(body);
     return this.request(
@@ -233,6 +396,10 @@ export class ApiClient {
       telegramWebAppAuthResponseSchema,
       payload,
     );
+  }
+
+  async getClinicFeatures(): Promise<ClinicFeaturesResponse> {
+    return this.request("GET", "/api/v1/features", clinicFeaturesResponseSchema);
   }
 
   async getClinicSettings(): Promise<ClinicSettings> {

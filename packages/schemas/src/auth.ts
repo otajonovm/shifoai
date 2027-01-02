@@ -56,6 +56,23 @@ export const REFRESH_COOKIE_POLICY = refreshCookiePolicySchema.parse({
   path: "/api/v1/auth",
 });
 
+export const adminRefreshCookiePolicySchema = z.strictObject({
+  name: z.literal("shifo_admin_refresh"),
+  httpOnly: z.literal(true),
+  secure: z.literal(true),
+  sameSite: z.literal("strict"),
+  path: z.literal("/api/v1/admin/auth"),
+});
+export type AdminRefreshCookiePolicy = z.infer<typeof adminRefreshCookiePolicySchema>;
+
+export const ADMIN_REFRESH_COOKIE_POLICY = adminRefreshCookiePolicySchema.parse({
+  name: "shifo_admin_refresh",
+  httpOnly: true,
+  secure: true,
+  sameSite: "strict",
+  path: "/api/v1/admin/auth",
+});
+
 export const passwordLoginRequestSchema = z.strictObject({
   identifier: z.string().min(3),
   password: z.string().min(8),

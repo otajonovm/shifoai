@@ -15,6 +15,6 @@ import { TenantGuard } from "./tenant.guard.js";
     LoginLockoutService,
     TenantGuard,
   ],
-  exports: [JwtService, TenantGuard, PasswordService],
+  exports: [JwtService, TenantGuard, PasswordService, LoginLockoutService],
 })
 export class AuthModule {}

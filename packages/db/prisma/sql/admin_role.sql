@@ -31,6 +31,17 @@ FROM shifo_admin;
 -- patients, conversations, messages, appointments, drafts, or import_rows.
 -- Grant clinic metadata (clinics, and non-PII columns) separately.
 --
+REVOKE ALL PRIVILEGES ON TABLE
+  platform_admins,
+  admin_refresh_tokens,
+  admin_login_challenges
+FROM shifo_admin;
+
+-- Runtime Super Admin HTTP handlers use DATABASE_URL (shifo_app) plus
+-- SECURITY DEFINER helpers from migration 20270102180000_super_admin_panel.
+-- Those helpers return clinic metadata, aggregates, and support writes.
+-- They never select patients, conversations, or messages.
+
 -- Example shape for an aggregate. Replace the body with the real query.
 -- CREATE FUNCTION admin_ai_run_totals(target_clinic_id text)
 -- RETURNS TABLE (runs bigint, cost_uzs bigint)
