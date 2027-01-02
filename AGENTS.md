@@ -18,12 +18,13 @@ These rules are non-negotiable. Read them before changing auth, data, or module 
 
 ## Auth
 
-- Tenant JWT (`aud: "tenant"`): `{ sub, clinic_id, role, amr: "password" | "tg", aud: "tenant" }`. `clinic_id` is a non-empty string. `role` is a clinic role (`OWNER` by default), never `SUPER_ADMIN`.
+- Tenant JWT (`aud: "tenant"`): `{ sub, clinic_id, role, amr: "password" | "tg" | "google" | "telegram_login", aud: "tenant" }`. `clinic_id` is a non-empty string. `role` is a clinic role (`OWNER` by default), never `SUPER_ADMIN`.
 - Admin JWT (`aud: "admin"`): `{ sub, role: "SUPER_ADMIN", amr: "password_totp", aud: "admin" }`. No `clinic_id`.
 - Access tokens last 15 minutes. Web refresh tokens are opaque, stored only as hashes, and rotate with `familyId` plus `replacedById`. Reuse of a rotated or revoked token revokes the whole family. The refresh cookie is `httpOnly`, `Secure`, and `SameSite=Strict`.
 - Mini App `initData` is verified on the server: HMAC-SHA256 with key `"WebAppData"` and message the bot token, then HMAC-SHA256 of the data-check-string. `auth_date` must be within 1 hour. `user.id` must match `users.telegramUserId`. A mismatch is HTTP 403. Mini App sessions get a 15-minute tenant JWT with `amr: "tg"` and no refresh token.
 - Passwords are hashed with argon2id. TOTP secrets are stored as AES-256-GCM envelopes from `@shifoai/crypto`. Recovery codes are stored only as hashes.
 - Telegram account linking uses a one-time `TelegramLinkToken`. Persist `tokenHash`, not the raw token.
+- Google and Telegram web sign-in never create users. Unknown identities get `Bu akkaunt ShifoAI’ga ulanmagan. Administrator bilan bog‘laning.` Google auto-link is allowed only on an exact verified email match to an existing active user with no `google_sub`. Admin `/admin` stays password + TOTP.
 
 ## Super admin data access
 

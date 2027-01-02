@@ -151,6 +151,13 @@ export class LoginLockoutService implements OnModuleDestroy {
     }
   }
 
+  async assertRateLimit(bucket: string, ip?: string): Promise<void> {
+    if (await this.isLocked(bucket, ip)) {
+      throw new Error("rate_limited");
+    }
+    await this.registerFailure(bucket, ip);
+  }
+
   async clear(identifier: string): Promise<void> {
     const key = this.key(identifier);
     this.memoryClear(key);
